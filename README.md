@@ -1,5 +1,9 @@
 # SiteGrow
 
+**[Open the SiteGrow website audit tool](https://sitegrow-nine.vercel.app/audit)**
+
+The GitHub repository shows source code and this guide. Use the link above to run an audit online. GitHub Pages forwards visitors to the hosted app because the crawler requires a Node.js server.
+
 SiteGrow checks one public web page for obstacles to customer enquiries. It looks for phone and email links, likely enquiry forms, calls to action, search metadata, mobile viewport settings, image attributes, HTTPS and response speed.
 
 ## Run locally
@@ -7,11 +11,13 @@ SiteGrow checks one public web page for obstacles to customer enquiries. It look
 Use Node.js 22 or 24 with npm. No database or API keys are required.
 
 ~~~sh
+git clone https://github.com/G1OUL/sitegrow.git
+cd sitegrow
 npm ci
 npm run dev
 ~~~
 
-Open [localhost:3000](http://localhost:3000). A live scan needs outbound DNS and HTTP access. The three labeled demo businesses use sample data and work offline once the app is running.
+Open [SiteGrow on port 3221](http://127.0.0.1:3221/audit) on the computer running the server. Both development and production scripts use port 3221 so another project can keep using port 3000. A live scan needs outbound DNS and HTTP access. The three labeled demo businesses use sample data and work offline once the app is running.
 
 ## Check a page after publishing fixes
 
