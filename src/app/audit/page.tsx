@@ -73,7 +73,7 @@ function AuditContent() {
         <p className="text-[11px] text-charcoal-500 pt-2 border-t border-border-subtle">
           <strong>Honesty Disclosure:</strong> SiteGrow executes live network and HTML DOM inspection for public URLs. 
           Performance measurements reflect server Time-to-First-Byte (TTFB) and payload size. Real user field metrics (CrUX) 
-          require a connected PageSpeed API key and are clearly flagged.
+          are unavailable. History stays in this browser.
         </p>
       </div>
 

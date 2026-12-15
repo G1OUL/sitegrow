@@ -16,10 +16,10 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
 
   const [hoveredPoint, setHoveredPoint] = useState<HistoricalAuditPoint | null>(null);
 
-  if (!data || data.length === 0) {
+  if (!data || data.length < 2) {
     return (
       <div className="bg-surface rounded-xl p-6 border border-border text-center text-charcoal-500 text-sm">
-        <p>No historical audit points recorded yet for this website.</p>
+        <p>Re-audit this page after making changes to compare scores in this browser.</p>
       </div>
     );
   }
@@ -30,7 +30,7 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
   const paddingX = 40;
   const paddingY = 30;
 
-  const minScore = 30;
+  const minScore = 0;
   const maxScore = 100;
 
   const points = data.map((d, index) => {
@@ -80,7 +80,7 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
         </div>
 
         {/* Metric Selector Pills */}
-        <div className="flex items-center gap-1 bg-surface-warm p-1 rounded-lg border border-border text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-surface-warm p-1 rounded-lg border border-border text-xs">
           {(
             [
               ['overallScore', 'Overall'],
@@ -119,7 +119,7 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
           </defs>
 
           {/* Grid lines */}
-          {[40, 60, 80, 100].map((level) => {
+          {[0, 20, 40, 60, 80, 100].map((level) => {
             const y = height - paddingY - ((level - minScore) / (maxScore - minScore)) * (height - 2 * paddingY);
             return (
               <g key={level}>

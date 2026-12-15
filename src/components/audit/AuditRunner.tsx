@@ -29,9 +29,7 @@ interface AuditRunnerProps {
 export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerProps) {
   const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
-  const [scanDepth, setScanDepth] = useState<'quick' | 'deep'>('quick');
   const [loading, setLoading] = useState(false);
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<AuditResult | null>(null);
   const hasAutoRunRef = useRef(false);
@@ -43,15 +41,6 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
       handleRunAudit(initialUrl);
     }
   }, [initialUrl]);
-
-  const scanSteps = [
-    { title: 'Connecting & Handshake', desc: 'Validating SSL certificate and DNS' },
-    { title: 'Response & Latency', desc: 'Measuring TTFB and document weight' },
-    { title: 'Metadata & SEO Structure', desc: 'Evaluating title, description, and H1 tags' },
-    { title: 'Usability & Accessibility', desc: 'Checking mobile viewport & image alt tags' },
-    { title: 'Enquiry & Conversion Triggers', desc: 'Scanning for tap-to-call, forms, and CTAs' },
-    { title: 'Generating Action Plan', desc: 'Prioritizing recommendations by business impact' },
-  ];
 
   const samplePresets = [
     { name: 'Apex Plumbing (Demo)', url: 'https://apexplumbing-demo.com' },
@@ -69,27 +58,17 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
 
     setErrorMessage(null);
     setLoading(true);
-    setCurrentStepIndex(0);
     setResult(null);
 
     const formatted = formatUrl(rawTarget);
-
-    // Step simulation ticker while server-side fetch runs
-    const stepInterval = setInterval(() => {
-      setCurrentStepIndex((prev) => {
-        if (prev < scanSteps.length - 1) return prev + 1;
-        return prev;
-      });
-    }, 600);
 
     try {
       const response = await fetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: formatted, scanDepth }),
+        body: JSON.stringify({ url: formatted }),
       });
 
-      clearInterval(stepInterval);
 
       const data = await response.json();
 
@@ -98,15 +77,15 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
       }
 
       const audit: AuditResult = data.audit;
-      setCurrentStepIndex(scanSteps.length - 1);
+      if (!saveAudit(audit)) {
+        throw new Error('Scan finished but could not be saved. Check browser storage and retry.');
+      }
       setResult(audit);
-      saveAudit(audit);
 
       if (onAuditComplete) {
         onAuditComplete(audit);
       }
     } catch (err: unknown) {
-      clearInterval(stepInterval);
       const msg = err instanceof Error ? err.message : 'An error occurred during audit.';
       setErrorMessage(msg);
     } finally {
@@ -213,63 +192,10 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
             </div>
           )}
 
-          {/* Live Progress State */}
           {loading && (
-            <div className="mt-8 p-6 rounded-xl bg-charcoal-900 text-white space-y-4 shadow-dropdown animate-in fade-in">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 text-lime-brand animate-spin" />
-                  <span className="font-bold text-lime-brand uppercase tracking-wider">
-                    Running Live Audit: {extractDomain(url)}
-                  </span>
-                </div>
-                <span className="text-charcoal-400 font-mono">
-                  Phase {currentStepIndex + 1} of {scanSteps.length}
-                </span>
-              </div>
-
-              {/* Step indicator bar */}
-              <div className="w-full bg-charcoal-800 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-lime-brand h-full transition-all duration-300"
-                  style={{
-                    width: `${((currentStepIndex + 1) / scanSteps.length) * 100}%`,
-                  }}
-                />
-              </div>
-
-              {/* Step status logs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-2">
-                {scanSteps.map((step, idx) => {
-                  const isDone = idx < currentStepIndex;
-                  const isCurrent = idx === currentStepIndex;
-                  return (
-                    <div
-                      key={step.title}
-                      className={`flex items-start gap-2 p-2 rounded-lg ${
-                        isCurrent
-                          ? 'bg-charcoal-800 text-white border border-lime-brand/30'
-                          : isDone
-                          ? 'text-charcoal-300 opacity-80'
-                          : 'text-charcoal-500 opacity-40'
-                      }`}
-                    >
-                      {isDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-lime-brand shrink-0 mt-0.5" />
-                      ) : isCurrent ? (
-                        <Loader2 className="w-4 h-4 text-lime-brand animate-spin shrink-0 mt-0.5" />
-                      ) : (
-                        <span className="w-4 h-4 rounded-full border border-charcoal-600 inline-block shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className="font-semibold">{step.title}</p>
-                        <p className="text-[10px] text-charcoal-400">{step.desc}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <p role="status" className="mt-5 text-sm text-charcoal-600">
+              Checking {extractDomain(url)}. Results will appear here.
+            </p>
           )}
         </div>
       </div>
@@ -284,7 +210,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
               </div>
               <div>
                 <h3 className="font-bold text-charcoal-900 text-base">
-                  Audit Completed for {result.siteName}
+                  {result.isDemo ? 'Demo report for' : 'Audit completed for'} {result.siteName}
                 </h3>
                 <p className="text-xs text-charcoal-600">
                   Calculated Health Score: <strong>{result.overallScore}/100</strong> • Found{' '}
@@ -309,7 +235,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
             <div className="flex items-center justify-between mb-4">
               <h4 className="font-bold text-charcoal-900 text-base">Verified Technical Findings</h4>
               <span className="text-xs text-charcoal-500 font-medium">
-                {result.checks.filter(c => c.type === 'measured').length} Live Measured Checks
+                {result.checks.filter(c => c.type === 'measured').length} measured checks
               </span>
             </div>
 

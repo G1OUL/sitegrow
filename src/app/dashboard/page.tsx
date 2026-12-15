@@ -9,6 +9,7 @@ import {
   setActiveAuditId, 
   updateRecommendationStatus 
 } from '@/lib/storage';
+import { pageHistory, historyPoint, changedChecks } from '@/lib/history';
 import { HISTORICAL_PROGRESS_DATA } from '@/lib/sampleData';
 import { AuditHeaderBar } from '@/components/dashboard/AuditHeaderBar';
 import { ScoreGauge } from '@/components/common/ScoreGauge';
@@ -78,25 +79,14 @@ export default function DashboardPage() {
     resolved: activeAudit.recommendations.filter(r => r.status === 'resolved').length,
   };
 
-  // Historical data for this clean URL or fallback
-  const historicalPoints = HISTORICAL_PROGRESS_DATA[activeAudit.cleanUrl] || [
-    { 
-      date: 'Baseline', 
-      overallScore: activeAudit.previousScore || 60, 
-      conversionScore: 50, 
-      seoScore: 65, 
-      usabilityScore: 60, 
-      performanceScore: 55 
-    },
-    { 
-      date: 'Latest', 
-      overallScore: activeAudit.overallScore, 
-      conversionScore: activeAudit.pillars.conversion.score, 
-      seoScore: activeAudit.pillars.seo.score, 
-      usabilityScore: activeAudit.pillars.usability.score, 
-      performanceScore: activeAudit.pillars.performance.score 
-    },
-  ];
+  const history = pageHistory(audits, activeAudit);
+  const previous = history[history.length - 2];
+  const previousScore = activeAudit.isDemo ? activeAudit.previousScore : previous?.overallScore;
+  const delta = activeAudit.overallScore - (previousScore ?? activeAudit.overallScore);
+  const historicalPoints = activeAudit.isDemo
+    ? HISTORICAL_PROGRESS_DATA[activeAudit.cleanUrl] || []
+    : history.map(historyPoint);
+  const changes = changedChecks(activeAudit, previous);
 
   return (
     <div className="space-y-8">
@@ -126,16 +116,23 @@ export default function DashboardPage() {
             <ScoreGauge
               score={activeAudit.overallScore}
               size="lg"
+              showBenchmark={!!activeAudit.isDemo}
               industryAverage={activeAudit.industryAverage}
-              subtitle="Calculated across 14 technical, mobile usability & enquiry checks"
+              subtitle="Enquiries, search, usability and technical health"
             />
           </div>
 
           <div className="mt-6 pt-4 border-t border-border-subtle flex items-center justify-between text-xs text-charcoal-500">
-            <span>Previous Scan: {activeAudit.previousScore || 60}</span>
-            <span className="text-emerald-700 font-bold">
-              +{activeAudit.overallScore - (activeAudit.previousScore || 60)} pts gained
-            </span>
+            {previousScore === undefined ? (
+              <span>{activeAudit.auditVersion ? 'First scan of this page in this browser' : 'Legacy report. Run a new audit to start tracking.'}</span>
+            ) : (
+              <>
+                <span>Previous score: {previousScore}</span>
+                <strong className={delta < 0 ? 'text-red-700' : 'text-charcoal-900'}>
+                  {delta === 0 ? 'No change' : (delta > 0 ? '+' : '') + delta + ' pts'}
+                </strong>
+              </>
+            )}
           </div>
         </div>
 
@@ -257,6 +254,18 @@ export default function DashboardPage() {
       />
 
       {/* 5. Historical Growth Progress Chart */}
+      {previous && (
+        <section className="bg-surface rounded-xl border border-border p-6">
+          <h3 className="font-bold">Changes since {new Date(previous.timestamp).toLocaleString()}</h3>
+          {!changes.length && <p className="text-sm mt-2">All check statuses stayed the same.</p>}
+          {changes.map(change => (
+            <div key={change.name} className="flex flex-wrap gap-2 justify-between text-sm pt-3">
+              <span>{change.name}</span>
+              <strong>{change.from} &rarr; {change.to}</strong>
+            </div>
+          ))}
+        </section>
+      )}
       <HistoricalChart
         data={historicalPoints}
         siteName={activeAudit.siteName}

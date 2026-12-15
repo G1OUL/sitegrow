@@ -76,12 +76,12 @@ export default function ReportsIndexPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="text-[11px] font-semibold text-charcoal-400 uppercase tracking-wider block">
-                      Website Audit Report
+                      {a.isDemo ? 'Demo report' : 'Website audit report'}
                     </span>
                     <h3 className="font-bold text-charcoal-900 text-lg mt-0.5 leading-snug">
                       {a.siteName}
                     </h3>
-                    <p className="text-xs text-charcoal-500">{a.cleanUrl}</p>
+                    <p className="text-xs text-charcoal-500 break-all">{a.url}</p>
                   </div>
 
                   <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-extrabold text-base font-display ${
@@ -100,7 +100,7 @@ export default function ReportsIndexPage() {
                   <div className="flex items-center justify-between">
                     <span>Audited:</span>
                     <span className="font-medium text-charcoal-700">
-                      {new Date(a.timestamp).toLocaleDateString()}
+                      {new Date(a.timestamp).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">

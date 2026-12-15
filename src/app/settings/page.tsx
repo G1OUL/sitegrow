@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { UserSettings } from '@/types';
-import { getUserSettings, saveUserSettings } from '@/lib/storage';
+import { getUserSettings, saveUserSettings, resetAudits } from '@/lib/storage';
 import { 
   Building, 
   Mail, 
@@ -39,7 +39,7 @@ export default function SettingsPage() {
   const handleResetData = () => {
     if (typeof window !== 'undefined') {
       if (confirm('Are you sure you want to reset your audits back to default sample data?')) {
-        localStorage.clear();
+        resetAudits();
         setResetSuccess(true);
         setTimeout(() => {
           window.location.reload();
@@ -68,7 +68,7 @@ export default function SettingsPage() {
           SiteGrow Account & Audit Settings
         </h1>
         <p className="text-xs text-charcoal-500 mt-1">
-          Configure your business profile, automated crawl frequency, and agency report white-label branding.
+          Configure your business profile and report branding. Run a new scan manually from the dashboard.
         </p>
       </div>
 
@@ -130,58 +130,6 @@ export default function SettingsPage() {
                 <option value="E-Commerce & Retail">E-Commerce & Retail</option>
               </select>
             </div>
-          </div>
-        </div>
-
-        {/* 2. Audit & Schedule Configuration */}
-        <div className="bg-surface rounded-2xl p-6 sm:p-8 border border-border shadow-card space-y-6">
-          <div className="flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-charcoal-700" />
-            <h2 className="text-base font-bold text-charcoal-900">Audit & Crawling Engine Settings</h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
-            <div className="space-y-1.5">
-              <label className="font-semibold text-charcoal-700">Automated Re-Audit Frequency</label>
-              <select
-                value={settings.automatedScanFrequency}
-                onChange={(e) => setSettings({ ...settings, automatedScanFrequency: e.target.value as any })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-surface text-charcoal-900 font-medium focus:outline-none focus:ring-2 focus:ring-lime-brand cursor-pointer"
-              >
-                <option value="weekly">Every Week (Recommended for active sites)</option>
-                <option value="biweekly">Every 2 Weeks</option>
-                <option value="monthly">Monthly Snapshot</option>
-                <option value="disabled">Manual Only (No automated scans)</option>
-              </select>
-              <p className="text-[11px] text-charcoal-500">
-                SiteGrow re-crawls your homepage on schedule to log score improvements.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="font-semibold text-charcoal-700">Crawl Depth Scope</label>
-              <select
-                value={settings.scanDepth}
-                onChange={(e) => setSettings({ ...settings, scanDepth: e.target.value as any })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-surface text-charcoal-900 font-medium focus:outline-none focus:ring-2 focus:ring-lime-brand cursor-pointer"
-              >
-                <option value="quick">Quick Scan (Homepage HTML & Conversion Triggers)</option>
-                <option value="deep">Deep DOM Scan (Full Heading Tree & Assets)</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-border-subtle flex items-center justify-between">
-            <div>
-              <span className="text-xs font-semibold text-charcoal-900 block">Critical Drop Email Alerts</span>
-              <span className="text-[11px] text-charcoal-500">Send an instant alert if SSL expires or response latency exceeds 2 seconds</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.enableEmailAlerts}
-              onChange={(e) => setSettings({ ...settings, enableEmailAlerts: e.target.checked })}
-              className="w-4 h-4 text-charcoal-900 rounded border-border focus:ring-lime-brand cursor-pointer"
-            />
           </div>
         </div>
 

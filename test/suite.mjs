@@ -14,7 +14,7 @@ function request(options, data) {
   });
 }
 
-async function waitForServer(port = 3000, maxRetries = 25, delayMs = 400) {
+async function waitForServer(port = 3217, maxRetries = 25, delayMs = 400) {
   for (let i = 0; i < maxRetries; i++) {
     try {
       const res = await request({ hostname: 'localhost', port, path: '/', method: 'GET' });
@@ -35,15 +35,15 @@ async function runSuite() {
   console.log('====================================================\n');
 
   console.log('Starting Next.js production server for testing...');
-  const child = spawn('npx.cmd', ['next', 'start'], { stdio: 'pipe', shell: true });
+  const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', '3217'], { stdio: 'inherit' });
 
-  const isUp = await waitForServer(3000, 30, 400);
+  const isUp = await waitForServer(3217, 30, 400);
   if (!isUp) {
-    console.error('Server failed to start on port 3000 within timeout.');
+    console.error('Server failed to start on port 3217 within timeout.');
     child.kill('SIGTERM');
     process.exit(1);
   }
-  console.log('Server is ready on http://localhost:3000\n');
+  console.log('Server is ready on http://localhost:3217\n');
 
   let passedAll = true;
 
@@ -62,7 +62,7 @@ async function runSuite() {
     ];
 
     for (const r of routes) {
-      const res = await request({ hostname: 'localhost', port: 3000, path: r.path, method: 'GET' });
+      const res = await request({ hostname: 'localhost', port: 3217, path: r.path, method: 'GET' });
       const ok = res.statusCode === 200 && res.body.includes('SiteGrow');
       if (!ok) passedAll = false;
       console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${r.name} (${r.path}) -> HTTP ${res.statusCode} (${res.body.length} bytes)`);
@@ -72,7 +72,7 @@ async function runSuite() {
     console.log('\n--- 2. Testing Live Public Audit Flow ---');
     const validRes = await request({
       hostname: 'localhost',
-      port: 3000,
+      port: 3217,
       path: '/api/audit',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
@@ -99,7 +99,7 @@ async function runSuite() {
     // Bad format
     const badRes = await request({
       hostname: 'localhost',
-      port: 3000,
+      port: 3217,
       path: '/api/audit',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
@@ -112,11 +112,11 @@ async function runSuite() {
     // Unreachable domain
     const unreachRes = await request({
       hostname: 'localhost',
-      port: 3000,
+      port: 3217,
       path: '/api/audit',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ url: 'https://unreachable-nonexistent-domain-test-12345.com' }));
+    }, JSON.stringify({ url: 'https://unreachable.invalid' }));
     const unreachJson = JSON.parse(unreachRes.body);
     const unreachOk = (unreachRes.statusCode === 400 || unreachRes.statusCode === 502) && !unreachJson.success;
     if (!unreachOk) passedAll = false;
@@ -126,8 +126,8 @@ async function runSuite() {
     console.log('\n--- 4. Testing SSRF & Private Network Defenses ---');
     const blockedTargets = [
       { url: 'http://127.0.0.1:8080', name: 'IPv4 Loopback (127.0.0.1)' },
-      { url: 'http://localhost:3000', name: 'Localhost Domain' },
-      { url: 'http://[::1]:3000', name: 'IPv6 Loopback ([::1])' },
+      { url: 'http://localhost:3217', name: 'Localhost Domain' },
+      { url: 'http://[::1]:3217', name: 'IPv6 Loopback ([::1])' },
       { url: 'http://169.254.169.254/latest/meta-data', name: 'AWS Metadata (169.254.169.254)' },
       { url: 'http://192.168.1.1', name: 'Private Subnet (192.168.0.0/16)' },
       { url: 'http://10.0.0.1', name: 'Private Subnet (10.0.0.0/8)' },
@@ -138,7 +138,7 @@ async function runSuite() {
     for (const t of blockedTargets) {
       const res = await request({
         hostname: 'localhost',
-        port: 3000,
+        port: 3217,
         path: '/api/audit',
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
@@ -153,7 +153,7 @@ async function runSuite() {
     console.log('\n--- 5. Testing Demo Mode Fallbacks ---');
     const demoRes = await request({
       hostname: 'localhost',
-      port: 3000,
+      port: 3217,
       path: '/api/audit',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }

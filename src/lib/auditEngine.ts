@@ -1,145 +1,55 @@
-import { 
+import { load } from 'cheerio/slim';
+import type {
   AuditResult, 
   AuditCheckItem, 
   AuditRecommendation, 
-  IssueCategory, 
-  Severity 
+  IssueCategory
 } from '@/types';
-import { extractDomain, formatUrl } from './utils';
-
-// SSRF Safe URL validation
-export function validateTargetUrl(rawUrl: string): { isValid: boolean; sanitizedUrl?: string; error?: string } {
-  if (!rawUrl || typeof rawUrl !== 'string') {
-    return { isValid: false, error: 'Website URL cannot be empty.' };
-  }
-
-  const cleaned = formatUrl(rawUrl.trim());
-
-  let parsed: URL;
-  try {
-    parsed = new URL(cleaned);
-  } catch {
-    return { isValid: false, error: 'Invalid URL format. Please enter a valid website address (e.g., example.com).' };
-  }
-
-  // Enforce HTTP / HTTPS protocols only
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { isValid: false, error: 'Only HTTP and HTTPS URLs are supported.' };
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-
-  // Protect against SSRF (Server-Side Request Forgery)
-  const isPrivateIpOrHost = (host: string): boolean => {
-    // localhost checks
-    if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') {
-      return true;
-    }
-    // AWS / cloud metadata IP
-    if (host === '169.254.169.254') {
-      return true;
-    }
-    // Private IPv4 ranges
-    const ipv4Regex = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-    const match = host.match(ipv4Regex);
-    if (match) {
-      const octet1 = parseInt(match[1], 10);
-      const octet2 = parseInt(match[2], 10);
-      // 10.0.0.0/8
-      if (octet1 === 10) return true;
-      // 172.16.0.0/12
-      if (octet1 === 172 && octet2 >= 16 && octet2 <= 31) return true;
-      // 192.168.0.0/16
-      if (octet1 === 192 && octet2 === 168) return true;
-      // 127.0.0.0/8
-      if (octet1 === 127) return true;
-      // 0.0.0.0/8
-      if (octet1 === 0) return true;
-    }
-
-    // Block non-routable domains like .local, .internal, .lan
-    if (host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.lan') || host.endsWith('.test')) {
-      return true;
-    }
-
-    return false;
-  };
-
-  if (isPrivateIpOrHost(hostname)) {
-    return { isValid: false, error: 'Private, internal, or loopback network addresses are blocked for security.' };
-  }
-
-  return { isValid: true, sanitizedUrl: parsed.toString() };
-}
+import { extractDomain } from './utils';
 
 export function parseHtmlAndAnalyze(
   html: string,
   targetUrl: string,
   responseTimeMs: number,
-  statusCode: number,
   headers: Record<string, string> = {}
 ): AuditResult {
   const domain = extractDomain(targetUrl);
   const isHttps = targetUrl.startsWith('https://');
   const htmlSizeBytes = new Blob([html]).size;
 
-  // Extract <title>
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const titleTag = titleMatch ? titleMatch[1].trim().replace(/\s+/g, ' ') : '';
+  const $ = load(html);
+  $('script, style, template, noscript').remove();
+  const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const titleTag = normalize($('title').first().text());
   const titleLength = titleTag.length;
-
-  // Extract <meta name="description" content="...">
-  const metaDescMatch = html.match(/<meta[^>]+(?:name=["']description["'][^>]+content=["']([^"']*)["']|content=["']([^"']*)["'][^>]+name=["']description["'])[^>]*>/i);
-  const metaDescription = metaDescMatch ? (metaDescMatch[1] || metaDescMatch[2] || '').trim() : '';
+  const metaDescription = $('meta[name="description" i]').attr('content')?.trim() || '';
   const metaDescriptionLength = metaDescription.length;
-
-  // Extract <meta name="viewport" content="...">
-  const hasViewport = /<meta[^>]+name=["']viewport["'][^>]*>/i.test(html) && /width=device-width/i.test(html);
-
-  // Extract <link rel="canonical" href="...">
-  const canonicalMatch = html.match(/<link[^>]+(?:rel=["']canonical["'][^>]+href=["']([^"']*)["']|href=["']([^"']*)["'][^>]+rel=["']canonical["'])[^>]*>/i);
-  const canonicalUrl = canonicalMatch ? (canonicalMatch[1] || canonicalMatch[2] || '').trim() : undefined;
+  const viewport = $('meta[name="viewport" i]').attr('content') || '';
+  const hasViewport = /(?:^|[,;\s])width\s*=\s*device-width(?:$|[,;\s])/i.test(viewport);
+  const canonicalUrl = $('link[rel~="canonical" i]').attr('href')?.trim();
   const hasCanonical = Boolean(canonicalUrl);
+  const headings = $('h1');
+  const h1Count = headings.length;
+  const h1Text = normalize(headings.first().text()) || undefined;
+  const imagesCount = $('img').length;
+  // Empty alt is valid for decorative images.
+  const imagesMissingAltCount = $('img:not([alt])').length;
 
-  // Extract Headings
-  const h1Matches = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/gi) || [];
-  const h1Count = h1Matches.length;
-  let h1Text: string | undefined = undefined;
-  if (h1Matches.length > 0 && h1Matches[0]) {
-    const rawH1 = h1Matches[0].replace(/<[^>]+>/g, '').trim();
-    h1Text = rawH1.replace(/\s+/g, ' ');
-  }
+  const links = $('a[href]').toArray().map(el => el.attribs.href.trim());
+  const hasClickToCall = links.some(link => /^tel:\s*\+?\d/i.test(link));
+  const hasEmailLink = links.some(link => /^mailto:[^?\s]+@[^?\s]+/i.test(link));
+  const hasContactForm = $('form').toArray().some(form => {
+    const fields = $(form).find('input, textarea').not('[disabled], [type=hidden]');
+    if (fields.is('[type=password], [type=search]')) return false;
+    return fields.is('textarea, [type=tel], [name*=message i]') ||
+      (fields.is('[type=email], [name*=email i]') && fields.is('[name*=name i]'));
+  });
 
-  // Extract Images
-  const imgMatches = html.match(/<img[^>]+>/gi) || [];
-  const imagesCount = imgMatches.length;
-  let imagesMissingAltCount = 0;
-  for (const imgTag of imgMatches) {
-    if (!/alt=["'][^"']*["']/i.test(imgTag) || /alt=["']\s*["']/i.test(imgTag)) {
-      imagesMissingAltCount++;
-    }
-  }
-
-  // Enquiry & Conversion Triggers
-  const hasClickToCall = /href=["']tel:[^"']+["']/i.test(html);
-  const hasEmailLink = /href=["']mailto:[^"']+["']/i.test(html);
-  const hasContactForm = /<form[^>]*>[\s\S]*?(?:input|textarea)[\s\S]*?<\/form>/i.test(html);
-
-  // CTA button presence
   const ctaRegex = /(?:call\s*(?:now|us)|get\s*(?:a\s*)?quote|book\s*(?:now|an?\s*appointment)|free\s*(?:consultation|estimate)|contact\s*us|schedule\s*(?:call|now)|enquire\s*now)/i;
-  const buttonMatches = html.match(/<(?:button|a)[^>]*>[\s\S]*?<\/(?:button|a)>/gi) || [];
-  let ctaButtonCount = 0;
-  for (const el of buttonMatches) {
-    const textOnly = el.replace(/<[^>]+>/g, '').trim();
-    if (ctaRegex.test(textOnly)) {
-      ctaButtonCount++;
-    }
-  }
-
-  // Open Graph Social Meta
-  const hasOgTitle = /<meta[^>]+property=["']og:title["']/i.test(html);
-  const hasOgImage = /<meta[^>]+property=["']og:image["']/i.test(html);
-  const hasOpenGraph = hasOgTitle || hasOgImage;
+  const ctaButtonCount = $('button, a[href], input[type=submit]').filter((_, el) =>
+    ctaRegex.test(normalize($(el).attr('aria-label') || $(el).attr('value') || $(el).text()))
+  ).length;
+  const hasOpenGraph = $('meta[property="og:title" i], meta[property="og:image" i]').length > 0;
 
   // Security Headers
   let securityHeadersCount = 0;
@@ -168,8 +78,8 @@ export function parseHtmlAndAnalyze(
       category: 'conversion',
       type: 'measured',
       status: hasEmailLink || hasContactForm ? 'passed' : 'failed',
-      value: hasContactForm ? 'Contact Form Active' : hasEmailLink ? 'Direct Email Link' : 'None Detected',
-      expected: 'Working enquiry form or direct email link on homepage',
+      value: hasContactForm ? 'Possible contact form' : hasEmailLink ? 'Direct Email Link' : 'None Detected',
+      expected: 'Enquiry form or direct email link on this page',
       details: hasContactForm || hasEmailLink
         ? 'Direct enquiry pathway detected for visitors wishing to message your team.'
         : 'No contact form or direct mailto link detected on the page. Visitors may struggle to reach you.',
@@ -269,7 +179,7 @@ export function parseHtmlAndAnalyze(
       value: imagesCount === 0 ? 'No images' : `${imagesMissingAltCount} of ${imagesCount} missing alt text`,
       expected: 'All content images must have descriptive alt attributes for accessibility & Google Image search',
       details: imagesMissingAltCount === 0
-        ? 'All images have descriptive alternative text.'
+        ? 'No missing alt attributes detected. Review descriptions and decorative images manually.'
         : `${imagesMissingAltCount} image(s) lack alternative text. Screen reader users and search bots cannot understand these images.`,
     },
 
@@ -329,8 +239,8 @@ export function parseHtmlAndAnalyze(
       category: 'performance',
       type: 'unavailable',
       status: 'not_applicable',
-      value: 'Requires PageSpeed API Key',
-      expected: 'Connected Google PageSpeed Insights API Key in Settings',
+      value: 'Unavailable',
+      expected: 'Field data from real visits',
       details: 'Real-world field metrics (LCP, INP, CLS) require a Google PageSpeed API integration. SiteGrow does not simulate fake numbers.',
     }
   ];
@@ -352,7 +262,7 @@ export function parseHtmlAndAnalyze(
       howToFix: 'Wrap your phone number in an anchor tag with the "tel:" protocol so tapping directly launches the phone dialer.',
       codeSnippet: `<a href="tel:+15551234567" class="phone-cta">\n  📞 Call Us: (555) 123-4567\n</a>`,
       cmsGuide: 'In WordPress or Elementor, choose "URL" on your phone button and type: tel:15551234567. In Squarespace, link to "Web Address" with tel:15551234567.',
-      evidence: 'No "tel:" link found in homepage source code.'
+      evidence: 'No "tel:" link found in the page source.'
     });
   }
 
@@ -406,7 +316,7 @@ export function parseHtmlAndAnalyze(
       howToFix: 'Add short, descriptive phrases to the alt attribute of each image describing what the photo shows and its relevance.',
       codeSnippet: `<!-- Before: -->\n<img src="team-photo.jpg">\n\n<!-- After: -->\n<img src="team-photo.jpg" alt="Friendly team at Apex Dental Clinic in Austin">\n`,
       cmsGuide: 'In WordPress, click any image in the Media Library or page editor and fill in the "Alternative Text" field in the sidebar.',
-      evidence: `Found ${imagesMissingAltCount} <img> tag(s) with empty or missing alt attributes.`
+      evidence: `Found ${imagesMissingAltCount} <img> tag(s) with missing alt attributes.`
     });
   }
 
@@ -525,7 +435,7 @@ export function parseHtmlAndAnalyze(
 
   // Calculate Pillar Scores
   const calculatePillarScore = (category: IssueCategory): { score: number; passedCount: number; totalChecks: number } => {
-    const categoryChecks = checks.filter(c => c.category === category && c.type !== 'unavailable');
+    const categoryChecks = checks.filter(c => (c.category === category || (category === 'performance' && c.category === 'security')) && c.type !== 'unavailable');
     if (categoryChecks.length === 0) return { score: 85, passedCount: 1, totalChecks: 1 };
     
     let totalPoints = 0;
@@ -545,7 +455,7 @@ export function parseHtmlAndAnalyze(
     const calculated = Math.round((earnedPoints / totalPoints) * 100);
     const passedCount = categoryChecks.filter(c => c.status === 'passed').length;
     return {
-      score: Math.max(30, Math.min(100, calculated)),
+      score: calculated,
       passedCount,
       totalChecks: categoryChecks.length,
     };
@@ -568,11 +478,10 @@ export function parseHtmlAndAnalyze(
     id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     url: targetUrl,
     cleanUrl: domain,
-    siteName: titleTag ? titleTag.split(/[-|–:]/)[0].trim() : domain,
+    siteName: titleTag.split(/[-|–:]/)[0].trim().slice(0, 100) || domain,
     timestamp: new Date().toISOString(),
     overallScore,
-    previousScore: Math.max(35, overallScore - Math.floor(Math.random() * 8 + 3)),
-    industryAverage: 67,
+    auditVersion: 2,
     isDemo: false,
     pillars: {
       conversion: {
@@ -629,8 +538,8 @@ export function parseHtmlAndAnalyze(
     checks,
     recommendations,
     limitations: [
-      'Checks performed on public homepage HTML document via automated crawler.',
-      'Core Web Vitals field data requires connecting Google PageSpeed API in Settings.',
+      'Only the returned HTML is inspected. Forms and links are detected but never submitted or clicked.',
+      'Core Web Vitals field data is unavailable.',
       'Gated portals, multi-step checkout funnels, and JavaScript-heavy SPAs may require connected browser emulation.'
     ],
   };

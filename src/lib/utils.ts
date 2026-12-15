@@ -7,7 +7,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatUrl(rawUrl: string): string {
   let cleaned = rawUrl.trim();
-  if (!/^https?:\/\//i.test(cleaned)) {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned)) {
     cleaned = `https://${cleaned}`;
   }
   return cleaned;
