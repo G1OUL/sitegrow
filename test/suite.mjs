@@ -88,7 +88,7 @@ async function runSuite() {
       const measured = validJson.audit.checks.filter(c => c.type === 'measured');
       const estimated = validJson.audit.checks.filter(c => c.type === 'estimated');
       const unavailable = validJson.audit.checks.filter(c => c.type === 'unavailable');
-      const labelsOk = measured.length >= 10 && estimated.length >= 1 && unavailable.length >= 1;
+      const labelsOk = measured.length >= 10 && estimated.length === 0 && validJson.audit.responseSamples.length >= 1;
       if (!labelsOk) passedAll = false;
       console.log(`  [${labelsOk ? 'PASS' : 'FAIL'}] Honesty Labels: ${measured.length} Measured, ${estimated.length} Estimated, ${unavailable.length} Unavailable`);
     }

@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { profiles } from '@/lib/pageGoals';
 import Link from 'next/link';
 import { AuditResult, UserSettings } from '@/types';
 import { ScoreGauge } from '../common/ScoreGauge';
@@ -35,6 +36,17 @@ export function ReportView({ audit, settings }: ReportViewProps) {
     minute: '2-digit',
   });
 
+  const [pdfState, setPdfState] = useState<'idle' | 'busy' | 'error'>('idle');
+  async function downloadPdf() {
+    setPdfState('busy');
+    try {
+      const { reportPdf } = await import('@/lib/reportPdf');
+      reportPdf(audit, settings).download('sitegrow-' + audit.cleanUrl + '.pdf', () => setPdfState('idle'));
+    } catch {
+      setPdfState('error');
+    }
+  }
+
   const handlePrint = () => {
     window.print();
   };
@@ -52,7 +64,11 @@ export function ReportView({ audit, settings }: ReportViewProps) {
   const downloadSummary = () => {
     const summary = [
       audit.isDemo ? 'SiteGrow demo report' : 'SiteGrow website audit',
-      audit.url, formattedDate, 'Score: ' + audit.overallScore + '/100', '',
+      audit.url, formattedDate,
+      ...(audit.profile ? [profiles[audit.profile] + ' (' + audit.profileSource + ')'] : []),
+      ...(audit.responseSamples ? ['Response samples in ms: ' + audit.responseSamples.join(', ')] : []),
+      ...(audit.googleResults || []),
+      'Score: ' + audit.overallScore + '/100', '',
       'Action plan',
       ...audit.recommendations.map(r =>
         [r.severity.toUpperCase() + ' - ' + r.title + ' (' + r.status + ')', r.evidence, r.howToFix, ''].join('\n')),
@@ -97,12 +113,16 @@ export function ReportView({ audit, settings }: ReportViewProps) {
             <span>Export JSON</span>
           </button>
 
+          <button disabled={pdfState === 'busy'} onClick={downloadPdf}
+            className="rounded-lg bg-lime-brand px-3 py-1.5 text-xs font-bold">
+            {pdfState === 'busy' ? 'Preparing PDF...' : pdfState === 'error' ? 'Retry PDF or use Print' : 'Download PDF'}
+          </button>
           <button
             onClick={handlePrint}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-charcoal-900 text-white hover:bg-charcoal-800 transition-colors shadow-subtle cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-lime-brand" />
-            <span>Print / Save as PDF</span>
+            <span>Print</span>
           </button>
         </div>
       </div>
@@ -174,8 +194,10 @@ export function ReportView({ audit, settings }: ReportViewProps) {
             <div className="md:col-span-2 space-y-4">
               <h2 className="text-lg font-bold text-charcoal-900">Executive Summary</h2>
               <p className="text-sm text-charcoal-600 leading-relaxed">
-                SiteGrow performed an in-depth audit of <strong>{audit.cleanUrl}</strong> evaluating mobile enquiry pathways, 
-                search discovery tags, usability constraints, and initial response latency.
+                {audit.profile && <strong>{profiles[audit.profile]} ({audit.profileSource}). </strong>}
+                Checks cover visitor actions, search, mobile markup and response times.
+                {audit.responseSamples && <span className="block">Response samples in ms: {audit.responseSamples.join(', ')}</span>}
+                {audit.googleResults?.map(line => <span key={line} className="block">{line}</span>)}
               </p>
               
               <div className="grid grid-cols-2 gap-3 text-xs pt-1">
@@ -228,7 +250,7 @@ export function ReportView({ audit, settings }: ReportViewProps) {
             </span>
           </div>
 
-          <div className="border border-border rounded-xl overflow-hidden">
+          <div className="border border-border rounded-xl overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-surface-warm border-b border-border text-charcoal-700 uppercase tracking-wider font-semibold">
                 <tr>
@@ -248,7 +270,7 @@ export function ReportView({ audit, settings }: ReportViewProps) {
                     <td className="py-3 px-4 whitespace-nowrap">
                       <MeasurementTag type={chk.type} />
                     </td>
-                    <td className="py-3 px-4 font-mono text-charcoal-700 whitespace-nowrap">
+                    <td className="py-3 px-4 font-mono text-charcoal-700 break-words [overflow-wrap:anywhere]">
                       {String(chk.value)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
@@ -286,9 +308,6 @@ export function ReportView({ audit, settings }: ReportViewProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <SeverityBadge severity={rec.severity} size="sm" />
-                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      +{rec.impactScore} pts
-                    </span>
                   </div>
                 </div>
 

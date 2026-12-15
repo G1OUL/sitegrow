@@ -6,7 +6,7 @@ export function pageHistory(audits: AuditResult[], selected: AuditResult): Audit
   const index = audits.findIndex(a => a.id === selected.id);
   if (index < 0 || selected.isDemo || !selected.auditVersion) return [];
   return audits.slice(index)
-    .filter(a => !a.isDemo && a.auditVersion === selected.auditVersion && a.url === selected.url)
+    .filter(a => !a.isDemo && a.auditVersion === selected.auditVersion && a.url === selected.url && a.profile === selected.profile)
     .slice(0, 6).reverse();
 }
 

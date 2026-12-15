@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AuditResult } from '@/types';
-import { getStoredAudits, setActiveAuditId } from '@/lib/storage';
+import { getStoredAudits, setActiveAuditId, getUserSettings } from '@/lib/storage';
 import { ScoreGauge } from '@/components/common/ScoreGauge';
 import { 
   FileText, 
@@ -14,7 +14,7 @@ import {
   PlusCircle, 
   CheckCircle2, 
   AlertCircle, 
-  Printer 
+  Download
 } from 'lucide-react';
 
 export default function ReportsIndexPage() {
@@ -129,17 +129,21 @@ export default function ReportsIndexPage() {
                   <span>View Report</span>
                 </Link>
 
-                <Link
-                  href={`/reports/${a.id}`}
-                  onClick={() => {
-                    setActiveAuditId(a.id);
-                    setTimeout(() => window.print(), 300);
+                <button
+                  onClick={async () => {
+                    try {
+                      const { reportPdf } = await import('@/lib/reportPdf');
+                      reportPdf(a, getUserSettings()).download('sitegrow-' + a.cleanUrl + '.pdf');
+                    } catch {
+                      window.alert('PDF download failed. Open the report and use Print to save it.');
+                    }
                   }}
                   className="p-2 rounded-xl bg-surface-warm border border-border text-charcoal-700 hover:bg-surface-subtle"
-                  title="Print / Save PDF"
+                  title="Download PDF"
+                  aria-label={'Download PDF for ' + a.cleanUrl}
                 >
-                  <Printer className="w-4 h-4" />
-                </Link>
+                  <Download className="w-4 h-4" />
+                </button>
               </div>
             </div>
           );

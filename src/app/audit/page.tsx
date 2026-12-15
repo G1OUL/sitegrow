@@ -27,7 +27,7 @@ function AuditContent() {
       </div>
 
       {/* Main Interactive Audit Runner */}
-      <AuditRunner initialUrl={initialUrl} />
+      <AuditRunner initialProfile={searchParams.get('profile') || 'auto'} initialUrl={initialUrl} />
 
       {/* Audit Scope & Transparency Checklist */}
       <div className="max-w-4xl mx-auto bg-surface-warm rounded-2xl p-6 sm:p-8 border border-border space-y-4">
@@ -42,10 +42,10 @@ function AuditContent() {
           <div className="bg-surface p-3.5 rounded-xl border border-border space-y-1">
             <span className="font-bold text-charcoal-900 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-lime-dark"></span>
-              Enquiry Readiness
+              Visitor actions
             </span>
             <p className="text-charcoal-500 text-[11px] leading-normal">
-              Detects tel: click-to-call links, mailto: direct email anchors, contact form elements, and high-intent CTA keywords.
+              Matches shopping, signup, enquiry and navigation labels in the returned HTML.
             </p>
           </div>
 
@@ -73,7 +73,7 @@ function AuditContent() {
         <p className="text-[11px] text-charcoal-500 pt-2 border-t border-border-subtle">
           <strong>Honesty Disclosure:</strong> SiteGrow executes live network and HTML DOM inspection for public URLs. 
           Performance measurements reflect server Time-to-First-Byte (TTFB) and payload size. Real user field metrics (CrUX) 
-          are unavailable. History stays in this browser.
+          require optional Google checks and available data. History stays in this browser.
         </p>
       </div>
 

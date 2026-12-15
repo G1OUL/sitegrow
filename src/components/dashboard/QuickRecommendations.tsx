@@ -36,7 +36,7 @@ export function QuickRecommendations({
             </span>
           </h3>
           <p className="text-xs text-charcoal-500 mt-0.5">
-            Fix these highest-leverage items first to increase your enquiry conversion rate
+            Review these changes first, then publish and re-audit.
           </p>
         </div>
 
@@ -69,9 +69,6 @@ export function QuickRecommendations({
                     <SeverityBadge severity={rec.severity} size="sm" />
                     <span className="text-[11px] font-semibold text-charcoal-500 uppercase tracking-wider">
                       {rec.category}
-                    </span>
-                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                      +{rec.impactScore} pts
                     </span>
                   </div>
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuditResult } from '@/types';
+import { profiles, isProfile } from '@/lib/pageGoals';
 import { saveAudit } from '@/lib/storage';
 import { formatUrl, extractDomain } from '@/lib/utils';
 import { 
@@ -23,12 +24,15 @@ import {
 
 interface AuditRunnerProps {
   initialUrl?: string;
+  initialProfile?: string;
   onAuditComplete?: (audit: AuditResult) => void;
 }
 
-export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerProps) {
+export function AuditRunner({ initialUrl = '', initialProfile, onAuditComplete }: AuditRunnerProps) {
   const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
+  const [profile, setProfile] = useState<string>(isProfile(initialProfile) ? initialProfile : 'auto');
+  const [includeGoogle, setIncludeGoogle] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<AuditResult | null>(null);
@@ -46,6 +50,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
     { name: 'Apex Plumbing (Demo)', url: 'https://apexplumbing-demo.com' },
     { name: 'Artisan Hearth (Demo)', url: 'https://artisanhearth-demo.com' },
     { name: 'Harborview Law (Demo)', url: 'https://harborviewlaw-demo.com' },
+    { name: 'Apple Store (Live)', url: 'https://www.apple.com/' },
     { name: 'Example Domain (Live)', url: 'https://example.com' },
   ];
 
@@ -66,7 +71,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
       const response = await fetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: formatted }),
+        body: JSON.stringify({ url: formatted, profile, includeGoogle }),
       });
 
 
@@ -110,7 +115,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
               Audit Any Website for Growth Opportunities
             </h2>
             <p className="text-sm text-charcoal-600 mt-1.5 leading-relaxed">
-              Enter your domain name below. SiteGrow analyzes conversion friction, mobile usability, 
+              Enter a public page URL. SiteGrow checks visitor actions, mobile usability,
               SEO tags, and speed — delivering a prioritized checklist for your business.
             </p>
           </div>
@@ -158,6 +163,19 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
               </button>
             </div>
 
+            <div className="flex flex-wrap gap-4 items-center text-xs text-charcoal-700">
+              <label className="font-semibold">Website type
+                <select className="ml-2 rounded-lg border border-border p-2" disabled={loading}
+                  value={profile} onChange={e => setProfile(e.target.value)}>
+                  <option value="auto">Detect automatically</option>
+                  {Object.entries(profiles).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+                </select>
+              </label>
+              <label className="flex gap-2 items-center">
+                <input type="checkbox" disabled={loading} checked={includeGoogle} onChange={e => setIncludeGoogle(e.target.checked)} />
+                Send the final URL without query parameters to Google for PageSpeed and CrUX
+              </label>
+            </div>
             {/* Quick Presets */}
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-charcoal-500">
               <span className="font-medium">Try a sample:</span>
@@ -194,7 +212,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
 
           {loading && (
             <p role="status" className="mt-5 text-sm text-charcoal-600">
-              Checking {extractDomain(url)}. Results will appear here.
+              Checking {extractDomain(url)}. Sampling up to three responses. {includeGoogle && "Google results may take another 25 seconds."}
             </p>
           )}
         </div>
@@ -230,6 +248,15 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
             </div>
           </div>
 
+          {result.profile && (
+            <section className="rounded-xl bg-surface border border-border p-5 space-y-2 text-sm break-words">
+              <strong>{profiles[result.profile]} ({result.profileSource})</strong>
+              <p>Action labels matched: {result.actionExamples?.join(' / ') || 'None'}</p>
+              <p>Response times in ms: {result.responseSamples?.join(', ')}. Median: {result.metrics.responseTimeMs} ms.</p>
+              {result.googleResults?.map(line => <p key={line}>{line}</p>)}
+              <button className="font-bold underline" onClick={() => router.push('/reports/' + result.id)}>Open report and download PDF</button>
+            </section>
+          )}
           {/* Quick Check List Breakdown */}
           <div className="bg-surface rounded-2xl p-6 border border-border shadow-card">
             <div className="flex items-center justify-between mb-4">
@@ -255,7 +282,7 @@ export function AuditRunner({ initialUrl = '', onAuditComplete }: AuditRunnerPro
                     <p className="text-xs text-charcoal-500 pl-4">{chk.details}</p>
                   </div>
 
-                  <div className="sm:text-right pl-4 sm:pl-0 shrink-0">
+                  <div className="sm:text-right pl-4 sm:pl-0 sm:max-w-[42%] break-words">
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
                       chk.status === 'passed'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'

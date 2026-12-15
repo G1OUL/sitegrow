@@ -55,6 +55,11 @@ export interface AuditResult {
   previousScore?: number;
   industryAverage?: number;
   auditVersion?: number;
+  profile?: import('@/lib/pageGoals').Profile;
+  profileSource?: 'automatic' | 'manual';
+  responseSamples?: number[];
+  actionExamples?: string[];
+  googleResults?: string[];
   isDemo?: boolean;
   pillars: {
     conversion: PillarScore;

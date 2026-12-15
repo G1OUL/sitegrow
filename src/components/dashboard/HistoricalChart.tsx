@@ -57,7 +57,7 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
 
   const metricLabels = {
     overallScore: 'Overall Health Score',
-    conversionScore: 'Enquiry Readiness',
+    conversionScore: 'Visitor actions',
     seoScore: 'Search & SEO',
     usabilityScore: 'Mobile Usability',
     performanceScore: 'Speed & Tech Health',
@@ -84,7 +84,7 @@ export function HistoricalChart({ data, siteName }: HistoricalChartProps) {
           {(
             [
               ['overallScore', 'Overall'],
-              ['conversionScore', 'Enquiries'],
+              ['conversionScore', 'Actions'],
               ['seoScore', 'SEO'],
               ['usabilityScore', 'Mobile'],
               ['performanceScore', 'Speed'],

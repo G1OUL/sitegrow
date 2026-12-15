@@ -11,8 +11,8 @@ interface PillarCardProps {
 export function PillarCard({ type, pillar, onClick }: PillarCardProps) {
   const meta = {
     conversion: {
-      title: 'Enquiry Readiness',
-      subtitle: 'Click-to-call, forms, CTAs',
+      title: pillar.label,
+      subtitle: 'Actions for this page type',
       icon: PhoneCall,
       accent: 'border-l-lime-brand',
     },
@@ -24,7 +24,7 @@ export function PillarCard({ type, pillar, onClick }: PillarCardProps) {
     },
     usability: {
       title: 'Mobile Experience',
-      subtitle: 'Viewport, image alt tags, layout',
+      subtitle: 'Viewport and image alt tags',
       icon: Smartphone,
       accent: 'border-l-blue-500',
     },

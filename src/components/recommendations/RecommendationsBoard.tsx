@@ -78,7 +78,6 @@ export function RecommendationsBoard({ audit, onUpdateStatus }: RecommendationsB
       mdLines.push(`### ${idx + 1}. [${r.severity.toUpperCase()}] ${r.title}`);
       mdLines.push(`- **Status:** ${r.status}`);
       mdLines.push(`- **Category:** ${r.category}`);
-      mdLines.push(`- **Impact:** +${r.impactScore} points`);
       mdLines.push(`- **What it is:** ${r.whatIsIt}`);
       mdLines.push(`- **Why it matters:** ${r.whyItMatters}`);
       mdLines.push(`- **How to fix:** ${r.howToFix}`);
@@ -249,9 +248,6 @@ export function RecommendationsBoard({ audit, onUpdateStatus }: RecommendationsB
                       <SeverityBadge severity={rec.severity} size="md" />
                       <span className="text-xs font-bold uppercase tracking-wider text-charcoal-500 px-2 py-0.5 rounded bg-surface-warm border border-border">
                         {rec.category}
-                      </span>
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        Estimated +{rec.impactScore} pts
                       </span>
                     </div>
 

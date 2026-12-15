@@ -1,3 +1,4 @@
+import { pageGoals, profiles, type Profile } from './pageGoals';
 import { load } from 'cheerio/slim';
 import type {
   AuditResult, 
@@ -11,7 +12,9 @@ export function parseHtmlAndAnalyze(
   html: string,
   targetUrl: string,
   responseTimeMs: number,
-  headers: Record<string, string> = {}
+  headers: Record<string, string> = {},
+  override?: Profile,
+  responseSamples = [responseTimeMs]
 ): AuditResult {
   const domain = extractDomain(targetUrl);
   const isHttps = targetUrl.startsWith('https://');
@@ -45,11 +48,18 @@ export function parseHtmlAndAnalyze(
       (fields.is('[type=email], [name*=email i]') && fields.is('[name*=name i]'));
   });
 
-  const ctaRegex = /(?:call\s*(?:now|us)|get\s*(?:a\s*)?quote|book\s*(?:now|an?\s*appointment)|free\s*(?:consultation|estimate)|contact\s*us|schedule\s*(?:call|now)|enquire\s*now)/i;
-  const ctaButtonCount = $('button, a[href], input[type=submit]').filter((_, el) =>
-    ctaRegex.test(normalize($(el).attr('aria-label') || $(el).attr('value') || $(el).text()))
-  ).length;
-  const hasOpenGraph = $('meta[property="og:title" i], meta[property="og:image" i]').length > 0;
+  const labels = $('button, a[href], input[type=submit]').not('[disabled], [aria-disabled=true]')
+    .toArray().filter(el => !$(el).closest('[hidden], [aria-hidden=true]').length)
+    .map(el => normalize($(el).attr('aria-label') || $(el).attr('value') || $(el).text() || $(el).find('img').attr('alt') || ''))
+    .filter(Boolean);
+  const goals = pageGoals(labels, hasClickToCall, hasEmailLink || hasContactForm, override);
+  const ctaButtonCount = goals.actions.length;
+  const emptyAlt = $('img[alt]').filter((_, el) => !el.attribs.alt.trim()).length;
+  const genericAlt = $('img[alt]').filter((_, el) =>
+    /^(?:image|picture|photo|img|banner|[^ ]+\.(?:png|jpe?g|webp|gif|svg))$/i.test(el.attribs.alt.trim())).length;
+  const timingEvidence = responseSamples.length + ' successful request(s) in ms: ' + responseSamples.join(', ');
+  const hasOpenGraph = ['og:title', 'og:image'].every(property =>
+    Boolean($('meta[property="' + property + '" i]').attr('content')?.trim()));
 
   // Security Headers
   let securityHeadersCount = 0;
@@ -59,43 +69,7 @@ export function parseHtmlAndAnalyze(
 
   // Assemble checks
   const checks: AuditCheckItem[] = [
-    // 1. Conversion Checks (Measured)
-    {
-      id: 'chk_click_to_call',
-      name: 'Click-to-Call Phone Number (tel: link)',
-      category: 'conversion',
-      type: 'measured',
-      status: hasClickToCall ? 'passed' : 'failed',
-      value: hasClickToCall,
-      expected: 'At least 1 tap-to-call link in header or hero',
-      details: hasClickToCall
-        ? 'Click-to-call link detected. Mobile visitors can tap directly to phone your business.'
-        : 'No direct tap-to-call link (<a href="tel:...">) found in the page code. Over 60% of local service enquiries come from mobile callers who abandon if they cannot tap to dial.',
-    },
-    {
-      id: 'chk_contact_points',
-      name: 'Direct Contact Method (Email / Form)',
-      category: 'conversion',
-      type: 'measured',
-      status: hasEmailLink || hasContactForm ? 'passed' : 'failed',
-      value: hasContactForm ? 'Possible contact form' : hasEmailLink ? 'Direct Email Link' : 'None Detected',
-      expected: 'Enquiry form or direct email link on this page',
-      details: hasContactForm || hasEmailLink
-        ? 'Direct enquiry pathway detected for visitors wishing to message your team.'
-        : 'No contact form or direct mailto link detected on the page. Visitors may struggle to reach you.',
-    },
-    {
-      id: 'chk_cta_buttons',
-      name: 'Prominent Action CTA Buttons',
-      category: 'conversion',
-      type: 'measured',
-      status: ctaButtonCount >= 1 ? 'passed' : 'warning',
-      value: `${ctaButtonCount} CTA buttons detected`,
-      expected: '1-3 clear, benefit-driven CTA buttons (e.g. "Get Free Quote", "Book Appointment")',
-      details: ctaButtonCount >= 1
-        ? `Found ${ctaButtonCount} clear conversion action callouts.`
-        : 'No high-converting action buttons (e.g., "Request Quote", "Book Call") identified on page.',
-    },
+    ...goals.checks,
 
     // 2. SEO Checks (Measured)
     {
@@ -105,13 +79,13 @@ export function parseHtmlAndAnalyze(
       type: 'measured',
       status: titleLength >= 35 && titleLength <= 65 ? 'passed' : titleLength > 0 ? 'warning' : 'failed',
       value: titleTag ? `"${titleTag}" (${titleLength} chars)` : 'Missing <title> tag',
-      expected: 'Optimal length: 35-65 characters including business name and location',
+      expected: 'Aim for a descriptive title. Length is a guideline.',
       details: titleLength === 0 
         ? 'Missing <title> tag. Search engines cannot index your page effectively.'
         : titleLength < 35 
-        ? 'Title is very brief. You have room to include your primary service and local area.'
+        ? 'Short title. Check if it identifies the page clearly.'
         : titleLength > 65 
-        ? 'Title exceeds 65 characters and will be truncated with an ellipsis (...) in Google search results.'
+        ? 'Title exceeds 65 characters and may be truncated with an ellipsis (...) in Google search results.'
         : 'Title tag length is within the optimal 35-65 character display range.',
     },
     {
@@ -127,7 +101,7 @@ export function parseHtmlAndAnalyze(
         : metaDescriptionLength < 100
         ? 'Meta description is under 100 characters. Expand it to summarize your unique value proposition.'
         : metaDescriptionLength > 160
-        ? 'Meta description exceeds 160 characters and will be clipped in search results.'
+        ? 'Meta description exceeds 160 characters and may be clipped in search results.'
         : 'Meta description tag is present with ideal length for search engine result snippets.',
     },
     {
@@ -175,36 +149,29 @@ export function parseHtmlAndAnalyze(
       name: 'Image Accessibility & Alt Text',
       category: 'usability',
       type: 'measured',
-      status: imagesCount === 0 || imagesMissingAltCount === 0 ? 'passed' : imagesMissingAltCount > 2 ? 'failed' : 'warning',
-      value: imagesCount === 0 ? 'No images' : `${imagesMissingAltCount} of ${imagesCount} missing alt text`,
-      expected: 'All content images must have descriptive alt attributes for accessibility & Google Image search',
-      details: imagesMissingAltCount === 0
-        ? 'No missing alt attributes detected. Review descriptions and decorative images manually.'
-        : `${imagesMissingAltCount} image(s) lack alternative text. Screen reader users and search bots cannot understand these images.`,
+      status: imagesMissingAltCount > 2 ? 'failed' : imagesMissingAltCount || genericAlt ? 'warning' : 'passed',
+      value: imagesCount + ' images, ' + imagesMissingAltCount + ' missing alt, ' + emptyAlt + ' empty, ' + genericAlt + ' generic',
+      details: 'Empty alt may be appropriate for decoration. Check image purpose manually. Generic descriptions and filenames need review.',
     },
 
     // 4. Performance & Core Signals (Measured & Estimated)
     {
       id: 'chk_latency',
-      name: 'Server Response Time (TTFB)',
+      name: 'Median time to response headers',
       category: 'performance',
       type: 'measured',
       status: responseTimeMs < 400 ? 'passed' : responseTimeMs < 900 ? 'warning' : 'failed',
       value: `${responseTimeMs} ms`,
       expected: 'Under 400ms for fast initial page load',
-      details: responseTimeMs < 400
-        ? `Fast server response (${responseTimeMs}ms).`
-        : responseTimeMs < 900
-        ? `Moderate response time (${responseTimeMs}ms). Consider page caching or server optimization.`
-        : `Slow response time (${responseTimeMs}ms). High initial server latency frustrates mobile shoppers.`,
+      details: timingEvidence + '. Includes network and redirect time.',
     },
     {
       id: 'chk_html_size',
-      name: 'HTML Document Payload Weight',
+      name: 'Decoded HTML size',
       category: 'performance',
       type: 'measured',
       status: htmlSizeBytes < 100000 ? 'passed' : htmlSizeBytes < 300000 ? 'warning' : 'failed',
-      value: `${Math.round(htmlSizeBytes / 1024)} KB`,
+      value: `${Math.round(htmlSizeBytes / 1024)} KiB`,
       expected: 'Under 100 KB initial HTML payload',
       details: htmlSizeBytes < 100000
         ? `Clean HTML footprint (${Math.round(htmlSizeBytes / 1024)} KB).`
@@ -222,47 +189,41 @@ export function parseHtmlAndAnalyze(
         ? 'Website traffic is encrypted using HTTPS.'
         : 'Website is served over unencrypted HTTP. Modern browsers will display "Not Secure" warning to your prospective clients.',
     },
-    // Explicitly labeled Estimated & Unavailable Checks
-    {
-      id: 'chk_estimated_cwv',
-      name: 'Core Web Vitals Inferred Readiness',
-      category: 'performance',
-      type: 'estimated',
-      status: responseTimeMs < 500 && htmlSizeBytes < 150000 ? 'passed' : 'warning',
-      value: responseTimeMs < 500 ? 'Good Potential (Fast HTML)' : 'Needs Asset Audit',
-      expected: 'Estimated based on TTFB and HTML weight. Live field data requires CrUX or Lighthouse.',
-      details: 'Inferred heuristic based on initial payload response speed and DOM complexity.',
-    },
-    {
-      id: 'chk_field_crux',
-      name: 'Real User Chrome UX Report (CrUX)',
-      category: 'performance',
-      type: 'unavailable',
-      status: 'not_applicable',
-      value: 'Unavailable',
-      expected: 'Field data from real visits',
-      details: 'Real-world field metrics (LCP, INP, CLS) require a Google PageSpeed API integration. SiteGrow does not simulate fake numbers.',
-    }
   ];
 
   // Generate Prioritized Actionable Recommendations
-  const recommendations: AuditRecommendation[] = [];
+  const recommendations: AuditRecommendation[] = [...goals.recommendations];
 
-  // Rec 1: Click to call
-  if (!hasClickToCall) {
+  if (emptyAlt && !genericAlt) {
     recommendations.push({
-      id: 'rec_click_to_call',
-      title: 'Add a Tap-to-Call Phone Button to Your Header',
-      category: 'conversion',
-      severity: 'critical',
-      status: 'open',
-      impactScore: 18,
-      whatIsIt: 'Your website lists phone digits as plain text instead of an interactive tap-to-call link.',
-      whyItMatters: 'Over 60% of local service customers (plumbing, dental, law, emergency repairs) visit on mobile phones. Forcing them to memorize and manually dial numbers cuts phone enquiries by up to 35%.',
-      howToFix: 'Wrap your phone number in an anchor tag with the "tel:" protocol so tapping directly launches the phone dialer.',
-      codeSnippet: `<a href="tel:+15551234567" class="phone-cta">\n  📞 Call Us: (555) 123-4567\n</a>`,
-      cmsGuide: 'In WordPress or Elementor, choose "URL" on your phone button and type: tel:15551234567. In Squarespace, link to "Web Address" with tel:15551234567.',
-      evidence: 'No "tel:" link found in the page source.'
+      id: 'rec_decorative', title: 'Confirm which images are decorative', category: 'usability',
+      severity: 'low', status: 'open', impactScore: 2,
+      evidence: emptyAlt + ' of ' + imagesCount + ' images have an empty alt attribute.',
+      whatIsIt: 'An empty attribute can be intentional. This manual review does not lower the score.',
+      whyItMatters: 'A product image may communicate a detail missing from the text around it.',
+      howToFix: 'Keep empty alt text for decoration. Describe informative images when nearby text does not convey the same information.',
+    });
+  }
+
+  if (htmlSizeBytes >= 100000) {
+    recommendations.push({
+      id: 'rec_html_size', title: 'Review the HTML payload', category: 'performance',
+      severity: htmlSizeBytes >= 300000 ? 'medium' : 'low', status: 'open', impactScore: 4,
+      evidence: Math.round(htmlSizeBytes / 1024) + ' KiB of decoded HTML, excluding external assets.',
+      whatIsIt: 'The page contains a large amount of markup or inline data.',
+      whyItMatters: 'Large documents can take longer to parse, especially on mobile devices.',
+      howToFix: 'Compare transferred and decoded sizes in the Network panel. Look for repeated markup or embedded data before removing content.',
+    });
+  }
+
+  if (genericAlt) {
+    recommendations.push({
+      id: 'rec_alt_review', title: 'Review generic image descriptions', category: 'usability',
+      severity: 'medium', status: 'open', impactScore: 5,
+      evidence: genericAlt + ' image(s) use generic text or a filename.',
+      whatIsIt: 'Some descriptions provide little context.',
+      whyItMatters: 'People using screen readers need the meaning of each informative image.',
+      howToFix: 'Describe each informative image in context. Keep empty alt text for purely decorative images.',
     });
   }
 
@@ -320,25 +281,15 @@ export function parseHtmlAndAnalyze(
     });
   }
 
-  // Rec 5: Meta Description
-  if (metaDescriptionLength === 0 || metaDescriptionLength < 90 || metaDescriptionLength > 165) {
+  if (metaDescriptionLength < 100 || metaDescriptionLength > 160) {
     recommendations.push({
-      id: 'rec_meta_desc',
-      title: metaDescriptionLength === 0 
-        ? 'Write an Engaging Meta Description' 
-        : 'Optimize Meta Description Length (Currently ' + metaDescriptionLength + ' chars)',
-      category: 'seo',
-      severity: 'high',
-      status: 'open',
-      impactScore: 12,
-      whatIsIt: metaDescriptionLength === 0 
-        ? 'Your website has no meta description tag.'
-        : `Your meta description is ${metaDescriptionLength} characters, outside the 120-160 character sweet spot.`,
-      whyItMatters: 'The meta description acts as your free organic billboard in Google search results. A compelling callout increases search click-through rate (CTR) by 20% to 30%.',
-      howToFix: 'Craft a 120-155 character pitch that includes your location, core service, and a clear reason to choose you.',
-      codeSnippet: `<meta name="description" content="Trusted local plumbing & heating experts in Denver. Available 24/7 for emergency repairs and installations. Call today for a free quote!">\n`,
-      cmsGuide: 'In Yoast SEO or RankMath (WordPress), edit the "Meta description" field under the page editor. In Shopify, edit the "Search engine listing" section.',
-      evidence: metaDescription ? `Current text: "${metaDescription.slice(0, 80)}..."` : 'No meta tag found.'
+      id: 'rec_meta_desc', category: 'seo', status: 'open', impactScore: metaDescription ? 3 : 9,
+      title: metaDescription ? 'Review the search snippet' : 'Add a page description',
+      severity: metaDescription ? 'low' : 'medium',
+      whatIsIt: 'Description length: ' + metaDescriptionLength + ' characters.',
+      whyItMatters: 'Search engines can shorten or rewrite the snippet.',
+      howToFix: 'Summarize the page in plain language and put its most useful detail first. Treat 100-160 characters as a guideline.',
+      evidence: metaDescription ? metaDescription.slice(0, 120) + (metaDescription.length > 120 ? '...' : '') : 'No meta description found.',
     });
   }
 
@@ -356,45 +307,20 @@ export function parseHtmlAndAnalyze(
         : `Your page has ${h1Count} separate <h1> tags, diluting the main topic.`,
       whyItMatters: 'Search engines give significant weight to the H1 heading when determining what your business provides. Visitors also decide within 3 seconds whether they are in the right place.',
       howToFix: 'Use exactly one <h1> containing your main value proposition, and format supporting sections with <h2> and <h3>.',
-      codeSnippet: `<h1>Emergency Plumbing & Drain Cleaning in Austin, TX</h1>\n<p>Fast, reliable service backed by a 100% satisfaction guarantee.</p>`,
+      codeSnippet: `<h1>Your page topic</h1>\n<p>Summarize the page here.</p>`,
       cmsGuide: 'Ensure only the main page headline is set to "Heading 1" in your visual builder. Change subheadings to "Heading 2".',
       evidence: `Found ${h1Count} <h1> tag(s).`
     });
   }
 
-  // Rec 7: Prominent Call to Action (CTA)
-  if (ctaButtonCount === 0) {
+  if (responseTimeMs >= 900) {
     recommendations.push({
-      id: 'rec_cta',
-      title: 'Place a High-Visibility "Get Quote / Book Now" CTA Button Above the Fold',
-      category: 'conversion',
-      severity: 'high',
-      status: 'open',
-      impactScore: 14,
-      whatIsIt: 'Your page lacks an unmistakable, action-oriented call-to-action button in the primary viewing area.',
-      whyItMatters: 'Visitors who do not see a clear next step (like "Get a Free Estimate" or "Book Consultation") are far more likely to leave without contacting you.',
-      howToFix: 'Add a contrasting button in your hero section that leads directly to your contact form or booking schedule.',
-      codeSnippet: `<a href="#contact" class="btn-primary">\n  Request a Free Estimate →\n</a>`,
-      cmsGuide: 'Add a button widget in your hero section. Use an active verb like "Request a Quote" rather than passive text like "Learn More".',
-      evidence: 'No matching high-intent CTA keywords detected in top buttons/links.'
-    });
-  }
-
-  // Rec 8: Response Latency
-  if (responseTimeMs > 600) {
-    recommendations.push({
-      id: 'rec_latency',
-      title: `Reduce Initial Server Response Time (Currently ${responseTimeMs}ms)`,
-      category: 'performance',
-      severity: responseTimeMs > 1200 ? 'high' : 'medium',
-      status: 'open',
-      impactScore: 9,
-      whatIsIt: `Your web server took ${responseTimeMs}ms just to return the initial HTML document.`,
-      whyItMatters: 'Google expects TTFB under 400ms. Mobile visitors bounce rapidly if a page takes more than 2 seconds to begin rendering.',
-      howToFix: 'Enable full-page server caching, switch to a modern cloud host, or put your website behind Cloudflare Free CDN.',
-      codeSnippet: `# Cloudflare or Redis page cache recommended for TTFB < 300ms`,
-      cmsGuide: 'For WordPress, install WP Super Cache or LiteSpeed Cache. Cloudflare DNS + free CDN can cut server latency by 50%.',
-      evidence: `Measured TTFB: ${responseTimeMs}ms.`
+      id: 'rec_latency', title: 'Investigate slow initial responses', category: 'performance',
+      severity: responseSamples.length < 2 ? 'low' : 'medium', status: 'open', impactScore: 7,
+      whatIsIt: 'Observed median time to response headers was ' + responseTimeMs + ' ms.',
+      whyItMatters: 'Network conditions, redirects and caching can affect these timings.',
+      howToFix: 'Repeat from a second network and compare server logs before changing hosting or caching.',
+      evidence: timingEvidence,
     });
   }
 
@@ -407,10 +333,10 @@ export function parseHtmlAndAnalyze(
       severity: 'low',
       status: 'open',
       impactScore: 5,
-      whatIsIt: 'Your page lacks Open Graph (og:title, og:image) tags.',
-      whyItMatters: 'When satisfied clients or partners share your link on WhatsApp, LinkedIn, or Facebook, it will display a blank grey box instead of your branded preview card.',
+      whatIsIt: 'The page is missing an Open Graph title or image.',
+      whyItMatters: 'Social platforms may choose unintended text or images when the page is shared.',
       howToFix: 'Include og:title, og:description, and og:image tags pointing to a high-resolution 1200x630 graphic.',
-      codeSnippet: `<meta property="og:title" content="${titleTag || domain}">\n<meta property="og:description" content="${metaDescription || 'Professional services in your local area'}">\n<meta property="og:image" content="https://${domain}/og-preview.jpg">`,
+      codeSnippet: `<meta property="og:title" content="${titleTag || domain}">\n<meta property="og:description" content="${metaDescription || 'Describe this page'}">\n<meta property="og:image" content="https://${domain}/og-preview.jpg">`,
       cmsGuide: 'In Yoast SEO or Squarespace "Social Image", upload your 1200x630px business image.',
       evidence: 'Missing property="og:title" or property="og:image"'
     });
@@ -436,7 +362,7 @@ export function parseHtmlAndAnalyze(
   // Calculate Pillar Scores
   const calculatePillarScore = (category: IssueCategory): { score: number; passedCount: number; totalChecks: number } => {
     const categoryChecks = checks.filter(c => (c.category === category || (category === 'performance' && c.category === 'security')) && c.type !== 'unavailable');
-    if (categoryChecks.length === 0) return { score: 85, passedCount: 1, totalChecks: 1 };
+    if (categoryChecks.length === 0) return { score: 0, passedCount: 0, totalChecks: 0 };
     
     let totalPoints = 0;
     let earnedPoints = 0;
@@ -481,15 +407,19 @@ export function parseHtmlAndAnalyze(
     siteName: titleTag.split(/[-|–:]/)[0].trim().slice(0, 100) || domain,
     timestamp: new Date().toISOString(),
     overallScore,
-    auditVersion: 2,
+    auditVersion: 3,
+    profile: goals.profile,
+    profileSource: override ? 'manual' : 'automatic',
+    actionExamples: Array.from(new Set(goals.actions)).slice(0, 6).map(t => t.slice(0, 64)),
+    responseSamples,
     isDemo: false,
     pillars: {
       conversion: {
         score: convPillar.score,
-        label: 'Enquiry & Conversion Readiness',
+        label: profiles[goals.profile] + ' actions',
         passedCount: convPillar.passedCount,
         totalChecks: convPillar.totalChecks,
-        statusText: convPillar.score >= 80 ? 'Optimized for customer enquiries' : 'High friction points detected',
+        statusText: convPillar.score >= 80 ? 'Relevant actions detected' : 'Review visitor actions',
       },
       seo: {
         score: seoPillar.score,
@@ -503,7 +433,7 @@ export function parseHtmlAndAnalyze(
         label: 'Mobile Experience & Accessibility',
         passedCount: usabPillar.passedCount,
         totalChecks: usabPillar.totalChecks,
-        statusText: usabPillar.score >= 80 ? 'Accessible and mobile ready' : 'Usability barriers present',
+        statusText: usabPillar.score >= 80 ? 'Basic markup checks passed' : 'Usability barriers present',
       },
       performance: {
         score: perfPillar.score,
@@ -536,10 +466,14 @@ export function parseHtmlAndAnalyze(
       securityHeadersCount,
     },
     checks,
-    recommendations,
+    recommendations: recommendations.sort((a, b) => {
+      const rank = { critical: 0, high: 1, medium: 2, low: 3, good: 4 };
+      return rank[a.severity] - rank[b.severity];
+    }),
     limitations: [
+      'Website type and action matching use English wording. Check the selected profile and verify the original page.',
       'Only the returned HTML is inspected. Forms and links are detected but never submitted or clicked.',
-      'Core Web Vitals field data is unavailable.',
+      'Timing samples include network overhead. Field and lab metrics are separate from the score.',
       'Gated portals, multi-step checkout funnels, and JavaScript-heavy SPAs may require connected browser emulation.'
     ],
   };

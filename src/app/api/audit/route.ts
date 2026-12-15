@@ -1,3 +1,5 @@
+import { googleMetrics, median, sampleTimes } from '@/lib/performance';
+import { isProfile } from '@/lib/pageGoals';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseHtmlAndAnalyze } from '@/lib/auditEngine';
 import { 
@@ -7,6 +9,7 @@ import {
 } from '@/lib/ssrfProtection';
 import { SAMPLE_AUDITS } from '@/lib/sampleData';
 
+export const maxDuration = 60;
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +25,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { url } = body || {};
+    const { url, profile, includeGoogle } = body || {};
+    if (profile !== undefined && profile !== 'auto' && !isProfile(profile)) {
+      return NextResponse.json({ success: false, error: 'Unknown website type.' }, { status: 400 });
+    }
 
     if (!url || typeof url !== 'string' || !url.trim()) {
       return NextResponse.json(
@@ -119,7 +125,13 @@ export async function POST(req: NextRequest) {
     });
 
     // Run deep HTML and conversion check analyzer
-    const audit = parseHtmlAndAnalyze(html, finalUrl, responseTimeMs, headersRecord);
+    const [samples, google] = await Promise.all([
+      sampleTimes(validation.sanitizedUrl, finalUrl, responseTimeMs),
+      includeGoogle === true ? googleMetrics(finalUrl) : undefined,
+    ]);
+    const audit = parseHtmlAndAnalyze(html, finalUrl, median(samples), headersRecord,
+      isProfile(profile) ? profile : undefined, samples);
+    if (google) audit.googleResults = google;
 
     return NextResponse.json({
       success: true,

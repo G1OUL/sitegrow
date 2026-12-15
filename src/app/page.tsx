@@ -56,15 +56,15 @@ export default function LandingPage() {
 
         {/* Main Headline */}
         <h1 className="text-4xl sm:text-6xl font-black text-charcoal-900 tracking-tight font-display leading-[1.12]">
-          Turn website visitors into <span className="relative inline-block">
-            <span className="relative z-10">paying enquiries.</span>
+          Help visitors take <span className="relative inline-block">
+            <span className="relative z-10">the next step.</span>
             <span className="absolute bottom-1.5 left-0 w-full h-3.5 bg-lime-brand/50 -rotate-1 rounded-sm -z-0"></span>
           </span>
         </h1>
 
         {/* Subheading */}
         <p className="text-base sm:text-lg text-charcoal-600 max-w-2xl mx-auto leading-relaxed">
-          Check whether visitors can call, email or request a quote. Get a prioritized list of fixes and re-audit the same page to see what changed.
+          Check how visitors can shop, sign up or contact you. Get a prioritized list of fixes and re-audit the same page to see what changed.
         </p>
 
         {/* URL Input & CTA Bar */}
@@ -198,9 +198,9 @@ export default function LandingPage() {
             <div className="w-10 h-10 rounded-xl bg-lime-subtle flex items-center justify-center text-charcoal-900 border border-lime-muted">
               <PhoneCall className="w-5 h-5 text-lime-dark" />
             </div>
-            <h3 className="font-bold text-charcoal-900 text-base">1. Enquiry Readiness</h3>
+            <h3 className="font-bold text-charcoal-900 text-base">1. Visitor actions</h3>
             <p className="text-xs text-charcoal-600 leading-relaxed">
-              We check for clickable tap-to-call phone numbers, contact forms, direct email links, and benefit-driven CTA buttons that convert mobile shoppers into inbound leads.
+              Check purchase paths for stores, signup links for software and contact options for services.
             </p>
           </div>
 
@@ -308,7 +308,7 @@ export default function LandingPage() {
             <h4 className="font-bold text-charcoal-900 text-sm">How does SiteGrow differ from generic PageSpeed or SEO tools?</h4>
             <p className="text-charcoal-600 leading-relaxed">
               Generic tools give you raw technical jargon (like "reduce unused CSS by 12KB") without explaining why you aren't getting customer phone calls. 
-              SiteGrow is built around <strong>Enquiry Readiness</strong>: verifying tap-to-call links, contact form markup, mobile viewport scaling, and clear local H1 headlines.
+              SiteGrow selects checks for the purpose of your page. You can change the website type before you scan.
             </p>
           </div>
 
@@ -329,7 +329,7 @@ export default function LandingPage() {
             Ready to increase your website enquiries?
           </h2>
           <p className="text-sm text-charcoal-300 leading-relaxed">
-            Run your first audit right now. It takes less than 10 seconds and doesn’t require a credit card or sign-up.
+            Run your first audit right now. No credit card or sign-up required.
           </p>
         </div>
 

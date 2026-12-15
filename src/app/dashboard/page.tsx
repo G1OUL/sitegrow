@@ -118,13 +118,13 @@ export default function DashboardPage() {
               size="lg"
               showBenchmark={!!activeAudit.isDemo}
               industryAverage={activeAudit.industryAverage}
-              subtitle="Enquiries, search, usability and technical health"
+              subtitle="Visitor actions, search, usability and technical health"
             />
           </div>
 
           <div className="mt-6 pt-4 border-t border-border-subtle flex items-center justify-between text-xs text-charcoal-500">
             {previousScore === undefined ? (
-              <span>{activeAudit.auditVersion ? 'First scan of this page in this browser' : 'Legacy report. Run a new audit to start tracking.'}</span>
+              <span>{activeAudit.auditVersion ? 'First comparable scan for this page and website type' : 'Legacy report. Run a new audit to start tracking.'}</span>
             ) : (
               <>
                 <span>Previous score: {previousScore}</span>
@@ -163,7 +163,7 @@ export default function DashboardPage() {
                 <div className="text-3xl font-extrabold text-red-800 font-display">
                   {severityCounts.critical}
                 </div>
-                <span className="text-[11px] text-red-600 block">Blocks Enquiries</span>
+                <span className="text-[11px] text-red-600 block">Priority fixes</span>
               </div>
 
               {/* High */}
@@ -209,7 +209,7 @@ export default function DashboardPage() {
               Total checks evaluated: <strong>{activeAudit.checks.length} checks</strong>
             </span>
             <span className="text-charcoal-600 font-medium">
-              Initial server response latency: <strong>{activeAudit.metrics.responseTimeMs} ms</strong>
+              Response time (ms samples: {activeAudit.responseSamples?.join(", ") || "single"}): <strong>{activeAudit.metrics.responseTimeMs} ms</strong>
             </span>
           </div>
         </div>
