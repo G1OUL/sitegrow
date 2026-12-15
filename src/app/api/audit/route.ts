@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { url, scanDepth } = body || {};
+    const { url } = body || {};
 
     if (!url || typeof url !== 'string' || !url.trim()) {
       return NextResponse.json(
@@ -35,8 +35,6 @@ export async function POST(req: NextRequest) {
     const cleanLower = url.toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, '').split('/')[0];
     const demoMatch = SAMPLE_AUDITS.find(s => s.cleanUrl.toLowerCase() === cleanLower);
     if (demoMatch) {
-      // Simulate real latency ticker
-      await new Promise(r => setTimeout(r, 600));
       return NextResponse.json({
         success: true,
         audit: {
@@ -64,7 +62,7 @@ export async function POST(req: NextRequest) {
         maxRedirects: 4,
       });
     } catch (fetchErr: unknown) {
-      const isAbort = (fetchErr as { name?: string })?.name === 'AbortError';
+      const isAbort = (fetchErr as { name?: string })?.name === 'AbortError' || (fetchErr instanceof Error && fetchErr.name === 'TimeoutError');
       const errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
       
       const userMessage = isAbort
@@ -76,36 +74,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { 
           success: false, 
-          error: userMessage, 
-          details: errMsg 
+          error: userMessage,
         },
-        { status: errMsg.includes('blocked') ? 400 : 502 }
+        { status: isAbort ? 504 : errMsg.includes('blocked') ? 400 : 502 }
       );
     }
 
     const { response, finalUrl, responseTimeMs } = fetchResult;
     const statusCode = response.status;
 
-    // Check content-type
-    const contentType = response.headers.get('content-type') || '';
-    if (
-      !contentType.includes('text/html') &&
-      !contentType.includes('application/xhtml+xml') &&
-      !contentType.includes('text/plain')
-    ) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: `Target returned "${contentType}" instead of an HTML webpage. Please provide a link to a website.` 
-        },
-        { status: 415 }
-      );
+    const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (!response.ok || (mime !== 'text/html' && mime !== 'application/xhtml+xml')) {
+      await response.body?.cancel();
+      const error = response.ok
+        ? 'Enter a link to an HTML page.'
+        : 'The website returned HTTP ' + statusCode + '. Check the page address and public access.';
+      return NextResponse.json({ success: false, error }, { status: response.ok ? 415 : 502 });
     }
 
     let html = '';
     try {
       html = await readResponseTextWithLimit(response, 2 * 1024 * 1024);
     } catch (readErr: unknown) {
+      if (readErr instanceof Error && ['AbortError', 'TimeoutError'].includes(readErr.name)) {
+        return NextResponse.json({ success: false, error: 'Page download timed out.' }, { status: 504 });
+      }
       return NextResponse.json(
         {
           success: false,
@@ -115,6 +108,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!html.trim()) {
+      return NextResponse.json({ success: false, error: 'The page returned empty HTML.' }, { status: 502 });
+    }
+
     // Extract headers for security analysis
     const headersRecord: Record<string, string> = {};
     response.headers.forEach((value, key) => {
@@ -122,7 +119,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Run deep HTML and conversion check analyzer
-    const audit = parseHtmlAndAnalyze(html, finalUrl, responseTimeMs, statusCode, headersRecord);
+    const audit = parseHtmlAndAnalyze(html, finalUrl, responseTimeMs, headersRecord);
 
     return NextResponse.json({
       success: true,
@@ -134,7 +131,6 @@ export async function POST(req: NextRequest) {
       { 
         success: false, 
         error: 'An unexpected internal error occurred while conducting the website audit.',
-        details: error instanceof Error ? error.message : String(error)
       },
       { status: 500 }
     );

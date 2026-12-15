@@ -6,10 +6,10 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   contactEmail: 'alex@apexplumbing-demo.com',
   industry: 'Home Services & Contractors',
   scanDepth: 'quick',
-  automatedScanFrequency: 'weekly',
-  enableEmailAlerts: true,
+  automatedScanFrequency: 'disabled',
+  enableEmailAlerts: false,
   demoMode: false,
-  agencyMode: true,
+  agencyMode: false,
   agencyName: 'SiteGrow Partner Agency',
   accentBrandColor: '#D2FC36',
 };

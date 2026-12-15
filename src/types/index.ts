@@ -53,7 +53,8 @@ export interface AuditResult {
   timestamp: string;
   overallScore: number;
   previousScore?: number;
-  industryAverage: number;
+  industryAverage?: number;
+  auditVersion?: number;
   isDemo?: boolean;
   pillars: {
     conversion: PillarScore;

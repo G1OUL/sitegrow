@@ -2,108 +2,31 @@ import dns from 'dns';
 import net from 'net';
 import { formatUrl } from './utils';
 
-/**
- * Checks if an IPv4 or IPv6 address belongs to private, loopback,
- * link-local, carrier-grade NAT, or reserved internal ranges.
- */
+import ipaddr from 'ipaddr.js';
+import { Agent, fetch, type Response } from 'undici';
+
 export function isPrivateIp(ip: string): boolean {
-  // Normalize IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
-  let cleanIp = ip.trim();
-  if (cleanIp.startsWith('::ffff:')) {
-    cleanIp = cleanIp.substring(7);
-  }
-
-  const family = net.isIP(cleanIp);
-  if (family === 0) {
-    // Not a valid IP address
-    return true;
-  }
-
-  if (family === 4) {
-    const parts = cleanIp.split('.').map(part => parseInt(part, 10));
-    const [p0, p1, p2, p3] = parts;
-    if (parts.length !== 4 || parts.some(p => isNaN(p) || p < 0 || p > 255)) {
-      return true;
-    }
-
-    // 0.0.0.0/8 (Current network)
-    if (p0 === 0) return true;
-
-    // 10.0.0.0/8 (Private)
-    if (p0 === 10) return true;
-
-    // 100.64.0.0/10 (Shared Address Space / Carrier-Grade NAT)
-    if (p0 === 100 && (p1 !== undefined && p1 >= 64 && p1 <= 127)) return true;
-
-    // 127.0.0.0/8 (Loopback)
-    if (p0 === 127) return true;
-
-    // 169.254.0.0/16 (Link Local / Cloud Metadata 169.254.169.254)
-    if (p0 === 169 && p1 === 254) return true;
-
-    // 172.16.0.0/12 (Private)
-    if (p0 === 172 && (p1 !== undefined && p1 >= 16 && p1 <= 31)) return true;
-
-    // 192.0.0.0/24 (IETF Protocol Assignments)
-    if (p0 === 192 && p1 === 0 && p2 === 0) return true;
-
-    // 192.0.2.0/24 (TEST-NET-1)
-    if (p0 === 192 && p1 === 0 && p2 === 2) return true;
-
-    // 192.168.0.0/16 (Private)
-    if (p0 === 192 && p1 === 168) return true;
-
-    // 198.18.0.0/15 (Benchmarking)
-    if (p0 === 198 && (p1 !== undefined && (p1 === 18 || p1 === 19))) return true;
-
-    // 198.51.100.0/24 (TEST-NET-2)
-    if (p0 === 198 && p1 === 51 && p2 === 100) return true;
-
-    // 203.0.113.0/24 (TEST-NET-3)
-    if (p0 === 203 && p1 === 0 && p2 === 113) return true;
-
-    // 224.0.0.0/4 (Multicast)
-    if (p0 !== undefined && p0 >= 224 && p0 <= 239) return true;
-
-    // 240.0.0.0/4 (Reserved for Future Use)
-    if (p0 !== undefined && p0 >= 240) return true;
-
-    // 255.255.255.255 (Broadcast)
-    if (p0 === 255 && p1 === 255 && p2 === 255 && p3 === 255) return true;
-
-    return false;
-  }
-
-  if (family === 6) {
-    const lower = cleanIp.toLowerCase();
-
-    // Loopback ::1
-    if (lower === '::1' || lower === '0:0:0:0:0:0:0:1') return true;
-
-    // Unspecified ::
-    if (lower === '::' || lower === '0:0:0:0:0:0:0:0') return true;
-
-    // Unique Local fc00::/7 (fc00:: - fdff::)
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-
-    // Link-local unicast fe80::/10 (fe80:: - febf::)
-    if (
-      lower.startsWith('fe8') ||
-      lower.startsWith('fe9') ||
-      lower.startsWith('fea') ||
-      lower.startsWith('feb')
-    ) {
-      return true;
-    }
-
-    // Multicast ff00::/8
-    if (lower.startsWith('ff')) return true;
-
-    return false;
-  }
-
-  return true;
+  if (!ipaddr.isValid(ip)) return true;
+  const address = ipaddr.process(ip);
+  return address.range() !== 'unicast' ||
+    (address.kind() === 'ipv6' && (address.toByteArray()[0] & 0xe0) !== 0x20);
 }
+
+// Recheck DNS at socket connection time. Keep the hostname for TLS.
+const publicDispatcher = new Agent({
+  connect: {
+    lookup(host, options, callback) {
+      dns.lookup(host, { ...options, all: true }, (error, addresses) => {
+        if (error || !addresses.length || addresses.some(a => isPrivateIp(a.address))) {
+          callback(error || new Error('Non-public address blocked'), '', 0);
+          return;
+        }
+        if (options.all) callback(null, addresses);
+        else callback(null, addresses[0].address, addresses[0].family);
+      });
+    },
+  },
+});
 
 /**
  * Validates a target URL structure, protocol, and resolves DNS to verify
@@ -138,7 +61,11 @@ export async function validateAndResolveUrl(rawUrl: string): Promise<{
     };
   }
 
-  const hostname = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password || parsed.port) {
+    return { isValid: false, error: 'Use a public URL without credentials on the default HTTP or HTTPS port.' };
+  }
+  parsed.hash = '';
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
 
   // Hostname string checks
   if (
@@ -183,7 +110,7 @@ export async function validateAndResolveUrl(rawUrl: string): Promise<{
         if (isPrivateIp(rec.address)) {
           return {
             isValid: false,
-            error: `Domain "${hostname}" resolves to a blocked internal or private IP address (${rec.address}).`,
+            error: `Domain "${hostname}" resolves to a blocked internal or private IP address.`,
           };
         }
       }
@@ -230,66 +157,64 @@ export async function secureFetchWithRedirectValidation(
   let redirectCount = 0;
   const startTime = Date.now();
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  // Keep the deadline active through response body consumption.
+  const signal = AbortSignal.timeout(timeoutMs);
 
-  try {
-    while (true) {
-      // Validate current hop against SSRF & DNS Rebinding
-      const validation = await validateAndResolveUrl(currentUrl);
-      if (!validation.isValid || !validation.sanitizedUrl) {
-        throw new Error(validation.error || 'Blocked invalid or unsafe URL in fetch chain.');
-      }
-
-      const hopResponse = await fetch(validation.sanitizedUrl, {
-        method: 'GET',
-        headers: {
-          'User-Agent': userAgent,
-          'Accept':
-            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-        signal: controller.signal,
-        redirect: 'manual', // Enforce manual inspection of redirects!
-      });
-
-      // Check if redirect
-      if ([301, 302, 303, 307, 308].includes(hopResponse.status)) {
-        const locationHeader = hopResponse.headers.get('location');
-        if (!locationHeader) {
-          // No location header provided, stop here
-          return {
-            response: hopResponse,
-            finalUrl: currentUrl,
-            responseTimeMs: Date.now() - startTime,
-            redirectCount,
-          };
-        }
-
-        redirectCount++;
-        if (redirectCount > maxRedirects) {
-          throw new Error(`Exceeded maximum allowed redirects (${maxRedirects}).`);
-        }
-
-        // Resolve next target URL relative to current hop
-        const nextTarget = new URL(locationHeader, currentUrl).toString();
-
-        // Continue to next hop in loop
-        currentUrl = nextTarget;
-        continue;
-      }
-
-      // Normal response (200, 404, etc.)
-      const totalTimeMs = Date.now() - startTime;
-      return {
-        response: hopResponse,
-        finalUrl: currentUrl,
-        responseTimeMs: totalTimeMs,
-        redirectCount,
-      };
+  while (true) {
+    // Validate current hop against SSRF & DNS Rebinding
+    const validation = await validateAndResolveUrl(currentUrl);
+    if (!validation.isValid || !validation.sanitizedUrl) {
+      throw new Error(validation.error || 'Blocked invalid or unsafe URL in fetch chain.');
     }
-  } finally {
-    clearTimeout(timeoutId);
+
+    const hopResponse = await fetch(validation.sanitizedUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': userAgent,
+        'Accept':
+          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      signal,
+      dispatcher: publicDispatcher,
+      redirect: 'manual', // Enforce manual inspection of redirects!
+    });
+
+    // Check if redirect
+    if ([301, 302, 303, 307, 308].includes(hopResponse.status)) {
+      const locationHeader = hopResponse.headers.get('location');
+      if (!locationHeader) {
+        // No location header provided, stop here
+        return {
+          response: hopResponse,
+          finalUrl: validation.sanitizedUrl,
+          responseTimeMs: Date.now() - startTime,
+          redirectCount,
+        };
+      }
+
+      await hopResponse.body?.cancel();
+      redirectCount++;
+      if (redirectCount > maxRedirects) {
+        throw new Error(`Exceeded maximum allowed redirects (${maxRedirects}).`);
+      }
+
+      // Resolve next target URL relative to current hop
+      const nextTarget = new URL(locationHeader, currentUrl).toString();
+
+      // Continue to next hop in loop
+      currentUrl = nextTarget;
+      continue;
+    }
+
+    // Normal response (200, 404, etc.)
+    const totalTimeMs = Date.now() - startTime;
+    return {
+      response: hopResponse,
+      finalUrl: validation.sanitizedUrl,
+      responseTimeMs: totalTimeMs,
+      redirectCount,
+    };
   }
 }
 
@@ -305,6 +230,7 @@ export async function readResponseTextWithLimit(
   if (contentLengthHeader) {
     const declaredSize = parseInt(contentLengthHeader, 10);
     if (!isNaN(declaredSize) && declaredSize > maxBytes) {
+      await response.body?.cancel();
       throw new Error(
         `Target document size (${Math.round(declaredSize / 1024)} KB) exceeds safety limit of ${Math.round(maxBytes / 1024)} KB.`
       );

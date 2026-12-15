@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { AuditResult, UserSettings } from '@/types';
 import { ScoreGauge } from '../common/ScoreGauge';
@@ -9,7 +9,6 @@ import { MeasurementTag } from '../common/MeasurementTag';
 import { 
   Printer, 
   Download, 
-  Share2, 
   Check, 
   Globe, 
   Clock, 
@@ -26,7 +25,6 @@ interface ReportViewProps {
 }
 
 export function ReportView({ audit, settings }: ReportViewProps) {
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const formattedDate = new Date(audit.timestamp).toLocaleDateString('en-US', {
     weekday: 'long',
@@ -51,12 +49,22 @@ export function ReportView({ audit, settings }: ReportViewProps) {
     downloadAnchor.remove();
   };
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    }
+  const downloadSummary = () => {
+    const summary = [
+      audit.isDemo ? 'SiteGrow demo report' : 'SiteGrow website audit',
+      audit.url, formattedDate, 'Score: ' + audit.overallScore + '/100', '',
+      'Action plan',
+      ...audit.recommendations.map(r =>
+        [r.severity.toUpperCase() + ' - ' + r.title + ' (' + r.status + ')', r.evidence, r.howToFix, ''].join('\n')),
+      'Checks',
+      ...audit.checks.map(c => c.name + ' (' + c.type + '): ' + c.status + ' - ' + c.value),
+      '', ...audit.limitations,
+    ].join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([summary], { type: 'text/plain;charset=utf-8' }));
+    link.download = 'sitegrow-' + audit.cleanUrl + '.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
 
   return (
@@ -74,11 +82,11 @@ export function ReportView({ audit, settings }: ReportViewProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleShare}
+            onClick={downloadSummary}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-warm text-charcoal-800 border border-border hover:bg-surface-subtle transition-colors cursor-pointer"
           >
-            {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
-            <span>{copiedLink ? 'Link Copied!' : 'Share Link'}</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>Download summary</span>
           </button>
 
           <button
@@ -156,6 +164,7 @@ export function ReportView({ audit, settings }: ReportViewProps) {
               <ScoreGauge
                 score={audit.overallScore}
                 size="lg"
+                showBenchmark={!!audit.isDemo}
                 industryAverage={audit.industryAverage}
                 subtitle="Weighted Health Score calculated across 4 core growth pillars"
               />

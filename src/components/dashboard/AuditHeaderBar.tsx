@@ -40,22 +40,22 @@ export function AuditHeaderBar({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         
         {/* Left Side: Website selector & metadata */}
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-500">
               Active Website:
             </span>
             
             {/* Website Switcher Dropdown */}
-            <div className="relative inline-block">
+            <div className="relative inline-block max-w-full">
               <select
                 value={activeAudit.id}
                 onChange={(e) => onSelectAudit(e.target.value)}
-                className="appearance-none bg-surface-warm font-bold text-base text-charcoal-900 border border-border rounded-lg pl-3 pr-8 py-1.5 hover:border-charcoal-400 focus:outline-none focus:ring-2 focus:ring-lime-brand cursor-pointer"
+                className="max-w-full truncate appearance-none bg-surface-warm font-bold text-base text-charcoal-900 border border-border rounded-lg pl-3 pr-8 py-1.5 hover:border-charcoal-400 focus:outline-none focus:ring-2 focus:ring-lime-brand cursor-pointer"
               >
                 {audits.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.siteName} ({a.cleanUrl}) {a.isDemo ? '• Demo' : ''}
+                    {a.siteName} ({a.cleanUrl}) - {new Date(a.timestamp).toLocaleString()} {a.isDemo ? '• Demo' : ''}
                   </option>
                 ))}
               </select>
@@ -77,7 +77,7 @@ export function AuditHeaderBar({
               className="inline-flex items-center gap-1 text-charcoal-700 hover:text-charcoal-900 font-medium hover:underline"
             >
               <Globe className="w-3.5 h-3.5 text-charcoal-400" />
-              <span>{activeAudit.url}</span>
+              <span className="break-all">{activeAudit.url}</span>
               <ExternalLink className="w-3 h-3 text-charcoal-400" />
             </a>
 

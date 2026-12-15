@@ -107,7 +107,7 @@ export function RecommendationsBoard({ audit, onUpdateStatus }: RecommendationsB
             Growth Recommendations for {audit.siteName}
           </h2>
           <p className="text-xs text-charcoal-500 mt-0.5">
-            Mark items as in-progress or resolved as you implement them to track your score gains.
+            Track work here. Re-audit the page after publishing fixes to measure the result.
           </p>
         </div>
 

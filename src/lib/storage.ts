@@ -7,6 +7,11 @@ const STORAGE_KEYS = {
   SETTINGS: 'sitegrow_settings_v1',
 };
 
+export function resetAudits() {
+  localStorage.removeItem(STORAGE_KEYS.AUDITS);
+  localStorage.removeItem(STORAGE_KEYS.ACTIVE_AUDIT_ID);
+}
+
 export function getStoredAudits(): AuditResult[] {
   if (typeof window === 'undefined') return SAMPLE_AUDITS;
   try {
@@ -24,8 +29,8 @@ export function getStoredAudits(): AuditResult[] {
   }
 }
 
-export function saveAudit(audit: AuditResult): void {
-  if (typeof window === 'undefined') return;
+export function saveAudit(audit: AuditResult): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     const existing = getStoredAudits();
     // Prepend new audit, or update existing if matches ID
@@ -39,8 +44,10 @@ export function saveAudit(audit: AuditResult): void {
     }
     localStorage.setItem(STORAGE_KEYS.AUDITS, JSON.stringify(updated));
     localStorage.setItem(STORAGE_KEYS.ACTIVE_AUDIT_ID, audit.id);
+    return true;
   } catch (err) {
     console.error('Failed saving audit to localStorage:', err);
+    return false;
   }
 }
 
@@ -86,45 +93,13 @@ export function updateRecommendationStatus(
     status: newStatus,
   };
 
-  // Recalculate health score if items are resolved
-  const resolvedCount = updatedRecs.filter(r => r.status === 'resolved').length;
-  const initialResolved = targetAudit.recommendations.filter(r => r.status === 'resolved').length;
-  const deltaResolved = resolvedCount - initialResolved;
-
-  // Each resolved recommendation recovers a share of impact
-  const initialBase = targetAudit.previousScore ?? Math.max(35, targetAudit.overallScore - 8);
-  const resolvedPoints = updatedRecs
-    .filter(r => r.status === 'resolved')
-    .reduce((acc, curr) => acc + Math.round(curr.impactScore * 0.6), 0);
-
-  const newOverall = Math.min(100, Math.max(30, initialBase + resolvedPoints));
-
-  // Dynamically update corresponding pillar scores
-  const updatedPillars = { ...targetAudit.pillars };
-  for (const cat of ['conversion', 'seo', 'usability', 'performance'] as const) {
-    if (targetAudit.pillars[cat]) {
-      const catRecs = updatedRecs.filter(r => r.category === cat);
-      if (catRecs.length > 0) {
-        const catResolved = catRecs.filter(r => r.status === 'resolved').length;
-        const catRatio = catResolved / catRecs.length;
-        const initialPillar = targetAudit.pillars[cat].score;
-        updatedPillars[cat] = {
-          ...targetAudit.pillars[cat],
-          score: Math.min(100, Math.max(30, Math.round(initialPillar + (100 - initialPillar) * catRatio * 0.4))),
-        };
-      }
-    }
-  }
-
+  // A task update is not a new measurement.
   const updatedAudit: AuditResult = {
     ...targetAudit,
-    overallScore: newOverall,
-    pillars: updatedPillars,
     recommendations: updatedRecs,
   };
 
-  saveAudit(updatedAudit);
-  return updatedAudit;
+  return saveAudit(updatedAudit) ? updatedAudit : null;
 }
 
 export function getUserSettings(): UserSettings {
