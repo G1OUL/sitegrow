@@ -34,9 +34,21 @@ export function parseHtmlAndAnalyze(
   const headings = $('h1');
   const h1Count = headings.length;
   const h1Text = normalize(headings.first().text()) || undefined;
-  const imagesCount = $('img').length;
-  // Empty alt is valid for decorative images.
-  const imagesMissingAltCount = $('img:not([alt])').length;
+  const images = $('img').toArray();
+  const imagesCount = images.length;
+  const missing: number[] = [];
+  const generic: number[] = [];
+  let emptyAlt = 0;
+  images.forEach((image, index) => {
+    const alt = image.attribs.alt?.trim();
+    if (alt === undefined) missing.push(index + 1);
+    else if (!alt) emptyAlt++;
+    else if (/^(?:image|picture|photo|img|banner|[^ ]+\.(?:png|jpe?g|webp|gif|svg))$/i.test(alt)) generic.push(index + 1);
+  });
+  const imagesMissingAltCount = missing.length;
+  const genericAlt = generic.length;
+  const imagePositions = (indices: number[]) => ' Image positions in HTML order: ' +
+    indices.slice(0, 10).join(', ') + (indices.length > 10 ? '...' : '.');
 
   const links = $('a[href]').toArray().map(el => el.attribs.href.trim());
   const hasClickToCall = links.some(link => /^tel:\s*\+?\d/i.test(link));
@@ -52,11 +64,9 @@ export function parseHtmlAndAnalyze(
     .toArray().filter(el => !$(el).closest('[hidden], [aria-hidden=true]').length)
     .map(el => normalize($(el).attr('aria-label') || $(el).attr('value') || $(el).text() || $(el).find('img').attr('alt') || ''))
     .filter(Boolean);
-  const goals = pageGoals(labels, hasClickToCall, hasEmailLink || hasContactForm, override);
+  const context = [titleTag, metaDescription, h1Text, $('h2').text()].join(' ');
+  const goals = pageGoals(labels, hasClickToCall, hasEmailLink || hasContactForm, override, context);
   const ctaButtonCount = goals.actions.length;
-  const emptyAlt = $('img[alt]').filter((_, el) => !el.attribs.alt.trim()).length;
-  const genericAlt = $('img[alt]').filter((_, el) =>
-    /^(?:image|picture|photo|img|banner|[^ ]+\.(?:png|jpe?g|webp|gif|svg))$/i.test(el.attribs.alt.trim())).length;
   const timingEvidence = responseSamples.length + ' successful request(s) in ms: ' + responseSamples.join(', ');
   const hasOpenGraph = ['og:title', 'og:image'].every(property =>
     Boolean($('meta[property="' + property + '" i]').attr('content')?.trim()));
@@ -157,7 +167,7 @@ export function parseHtmlAndAnalyze(
     // 4. Performance & Core Signals (Measured & Estimated)
     {
       id: 'chk_latency',
-      name: 'Median time to response headers',
+      name: responseSamples.length === 1 ? 'Time to response headers (single sample)' : 'Median time to response headers',
       category: 'performance',
       type: 'measured',
       status: responseTimeMs < 400 ? 'passed' : responseTimeMs < 900 ? 'warning' : 'failed',
@@ -220,7 +230,7 @@ export function parseHtmlAndAnalyze(
     recommendations.push({
       id: 'rec_alt_review', title: 'Review generic image descriptions', category: 'usability',
       severity: 'medium', status: 'open', impactScore: 5,
-      evidence: genericAlt + ' image(s) use generic text or a filename.',
+      evidence: genericAlt + ' image(s) use generic text or a filename.' + imagePositions(generic),
       whatIsIt: 'Some descriptions provide little context.',
       whyItMatters: 'People using screen readers need the meaning of each informative image.',
       howToFix: 'Describe each informative image in context. Keep empty alt text for purely decorative images.',
@@ -277,7 +287,7 @@ export function parseHtmlAndAnalyze(
       howToFix: 'Add short, descriptive phrases to the alt attribute of each image describing what the photo shows and its relevance.',
       codeSnippet: `<!-- Before: -->\n<img src="team-photo.jpg">\n\n<!-- After: -->\n<img src="team-photo.jpg" alt="Friendly team at Apex Dental Clinic in Austin">\n`,
       cmsGuide: 'In WordPress, click any image in the Media Library or page editor and fill in the "Alternative Text" field in the sidebar.',
-      evidence: `Found ${imagesMissingAltCount} <img> tag(s) with missing alt attributes.`
+      evidence: `Found ${imagesMissingAltCount} <img> tag(s) with missing alt attributes.` + imagePositions(missing)
     });
   }
 
@@ -407,7 +417,8 @@ export function parseHtmlAndAnalyze(
     siteName: titleTag.split(/[-|–:]/)[0].trim().slice(0, 100) || domain,
     timestamp: new Date().toISOString(),
     overallScore,
-    auditVersion: 3,
+    auditVersion: 4,
+    profileExplanation: goals.explanation,
     profile: goals.profile,
     profileSource: override ? 'manual' : 'automatic',
     actionExamples: Array.from(new Set(goals.actions)).slice(0, 6).map(t => t.slice(0, 64)),
@@ -471,6 +482,7 @@ export function parseHtmlAndAnalyze(
       return rank[a.severity] - rank[b.severity];
     }),
     limitations: [
+      ...(responseSamples.length === 1 ? ['Only one comparable response was available. Repeat the scan before drawing conclusions about speed.'] : []),
       'Website type and action matching use English wording. Check the selected profile and verify the original page.',
       'Only the returned HTML is inspected. Forms and links are detected but never submitted or clicked.',
       'Timing samples include network overhead. Field and lab metrics are separate from the score.',

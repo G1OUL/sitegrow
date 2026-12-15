@@ -100,7 +100,7 @@ export function AuditHeaderBar({
         {/* Right Side: Actions */}
         <div className="flex flex-wrap items-center gap-3">
           <Link
-            href={`/audit?url=${encodeURIComponent(activeAudit.url)}&profile=${activeAudit.profile || "auto"}`}
+            href={`/audit?url=${encodeURIComponent(activeAudit.url)}&profile=${activeAudit.profileSource === 'manual' && activeAudit.profile ? activeAudit.profile : 'auto'}`}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-surface-warm border border-border text-charcoal-800 hover:bg-surface-subtle transition-all"
             title="Re-run website health check"
           >

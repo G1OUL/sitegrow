@@ -251,8 +251,9 @@ export function AuditRunner({ initialUrl = '', initialProfile, onAuditComplete }
           {result.profile && (
             <section className="rounded-xl bg-surface border border-border p-5 space-y-2 text-sm break-words">
               <strong>{profiles[result.profile]} ({result.profileSource})</strong>
+              {result.profileExplanation && <p>{result.profileExplanation}</p>}
               <p>Action labels matched: {result.actionExamples?.join(' / ') || 'None'}</p>
-              <p>Response times in ms: {result.responseSamples?.join(', ')}. Median: {result.metrics.responseTimeMs} ms.</p>
+              <p>Response times in ms: {result.responseSamples?.join(', ')}. {result.responseSamples?.length === 1 ? 'Single sample. Recheck before comparing speed.' : 'Median: ' + result.metrics.responseTimeMs + ' ms.'}</p>
               {result.googleResults?.map(line => <p key={line}>{line}</p>)}
               <button className="font-bold underline" onClick={() => router.push('/reports/' + result.id)}>Open report and download PDF</button>
             </section>

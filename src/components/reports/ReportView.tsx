@@ -66,6 +66,7 @@ export function ReportView({ audit, settings }: ReportViewProps) {
       audit.isDemo ? 'SiteGrow demo report' : 'SiteGrow website audit',
       audit.url, formattedDate,
       ...(audit.profile ? [profiles[audit.profile] + ' (' + audit.profileSource + ')'] : []),
+      ...(audit.profileExplanation ? [audit.profileExplanation] : []),
       ...(audit.responseSamples ? ['Response samples in ms: ' + audit.responseSamples.join(', ')] : []),
       ...(audit.googleResults || []),
       'Score: ' + audit.overallScore + '/100', '',
@@ -195,6 +196,7 @@ export function ReportView({ audit, settings }: ReportViewProps) {
               <h2 className="text-lg font-bold text-charcoal-900">Executive Summary</h2>
               <p className="text-sm text-charcoal-600 leading-relaxed">
                 {audit.profile && <strong>{profiles[audit.profile]} ({audit.profileSource}). </strong>}
+                {audit.profileExplanation && <span className="block">{audit.profileExplanation}</span>}
                 Checks cover visitor actions, search, mobile markup and response times.
                 {audit.responseSamples && <span className="block">Response samples in ms: {audit.responseSamples.join(', ')}</span>}
                 {audit.googleResults?.map(line => <span key={line} className="block">{line}</span>)}

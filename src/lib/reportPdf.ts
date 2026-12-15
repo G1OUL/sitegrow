@@ -27,6 +27,7 @@ export function reportPdf(audit: AuditResult, settings?: UserSettings) {
       ], margin: [0, 6, 0, 6] },
       { text: audit.url, color: gray },
       { text: new Date(audit.timestamp).toUTCString() + (audit.profile ? '    |    ' + profiles[audit.profile] + ' (' + audit.profileSource + ')' : ''), color: gray },
+      ...(audit.profileExplanation ? [audit.profileExplanation] : []),
       { table: { widths: ['*', '*', '*', '*'], body: [
         Object.values(audit.pillars).map((p, index) => ({
           stack: [{ text: ['Visitor actions', 'Search', 'Usability', 'Speed & HTTPS'][index], fontSize: 9 },
@@ -35,7 +36,7 @@ export function reportPdf(audit: AuditResult, settings?: UserSettings) {
         })),
       ] }, layout: 'noBorders', margin: [0, 16, 0, 12] },
       { text: 'Response time: ' + audit.metrics.responseTimeMs + ' ms' +
-        (audit.responseSamples ? ' median    |    Samples in ms: ' + audit.responseSamples.join(', ') : '') },
+        (audit.responseSamples ? audit.responseSamples.length === 1 ? ' (single sample)' : ' median    |    Samples in ms: ' + audit.responseSamples.join(', ') : '') },
       ...(audit.googleResults || []),
       ...(audit.actionExamples?.length ? [{ text: 'Matched controls: ' + audit.actionExamples.join(' / '), color: gray, margin: [0, 6, 0, 0] } as Content] : []),
       heading('Action plan'),

@@ -56,6 +56,7 @@ export interface AuditResult {
   industryAverage?: number;
   auditVersion?: number;
   profile?: import('@/lib/pageGoals').Profile;
+  profileExplanation?: string;
   profileSource?: 'automatic' | 'manual';
   responseSamples?: number[];
   actionExamples?: string[];

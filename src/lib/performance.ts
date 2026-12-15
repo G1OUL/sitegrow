@@ -12,9 +12,10 @@ export async function sampleTimes(url: string, finalUrl: string, first: number) 
     try {
       const result = await secureFetchWithRedirectValidation(url, { timeoutMs: 4000 });
       await result.response.body?.cancel();
-      if (result.finalUrl !== finalUrl || result.response.status !== 200 ||
+      if (result.response.status !== 200 ||
           !/^(text\/html|application\/xhtml\+xml)\b/i.test(result.response.headers.get('content-type') || '')) break;
-      samples.push(result.responseTimeMs);
+      // Some sites alternate landing pages. Never pool timings across final URLs.
+      if (result.finalUrl === finalUrl) samples.push(result.responseTimeMs);
     } catch {
       break;
     }

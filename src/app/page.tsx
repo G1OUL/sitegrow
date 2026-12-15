@@ -200,7 +200,7 @@ export default function LandingPage() {
             </div>
             <h3 className="font-bold text-charcoal-900 text-base">1. Visitor actions</h3>
             <p className="text-xs text-charcoal-600 leading-relaxed">
-              Check purchase paths for stores, signup links for software and contact options for services.
+              Check plan selection for hosting, purchases for stores, software signups and service enquiries.
             </p>
           </div>
 

@@ -127,3 +127,38 @@ test('export creates an actual PDF from a live-format report', async () => {
   const buffer = await new Promise<Buffer>(resolve => reportPdf(page('<button>Buy</button>')).getBuffer(resolve));
   assert.equal(buffer.subarray(0, 5).toString(), '%PDF-');
 });
+
+test('hosting pages surface plan selection separately from domain sales', () => {
+  const html = '<meta name="description" content="Managed web hosting and domains">' +
+    '<a href="/domains">Buy a domain</a><a href="/pricing">Pricing</a><button>Get started</button>' +
+    ['Premium', 'Unlimited', 'Pro'].map(tier =>
+      '<a href="/cart" aria-label="Choose plan, 48 months ' + tier + ' plan">Choose plan</a>').join('') +
+    '<button disabled>Choose plan</button><div hidden><a href="/cart">Select a plan</a></div>';
+  const a = page(html);
+  assert.equal(a.profile, 'hosting');
+  assert.match(a.profileExplanation!, /High confidence/);
+  assert.match(String(a.checks.find(c => c.id === 'chk_plan_selection')?.value), /^3 found:.*Premium.*Unlimited.*Pro/);
+  assert.equal(a.actionExamples?.[0], 'Choose plan, 48 months Premium plan');
+  assert.ok(!a.checks.some(c => c.id === 'chk_purchase'));
+  const manual = parseHtmlAndAnalyze(html, a.url, 200, {}, 'software');
+  assert.equal(manual.profile, 'software');
+  assert.equal(manual.profileExplanation, 'Website type selected manually.');
+});
+
+test('hybrid sites require independent signals and get relevant recommendations', () => {
+  const domain = '<a href="/domains">Buy a domain</a>';
+  assert.equal(page(domain.repeat(10)).profile, 'general');
+  assert.equal(page(domain + '<button>Start free trial</button><button>Pricing</button>').profile, 'software');
+  const a = page('<h1>Cloud servers</h1><a href="#plans">View plans</a>');
+  assert.equal(a.profile, 'hosting');
+  assert.ok(a.recommendations.some(r => r.id === 'rec_plan_selection'));
+  assert.equal(page('<h1>Cloud servers</h1><button>Select your plan</button>').profile, 'hosting');
+  assert.equal(page('<button>Choose a plan</button><button>Pricing</button>').profile, 'software');
+});
+
+test('image positions count all images and distinguish missing and generic descriptions', () => {
+  const a = page('<img alt=""><img alt="image"><img><img alt="product.png">');
+  assert.match(a.recommendations.find(r => r.id === 'rec_alt_review')!.evidence!, /order: 2, 4/);
+  assert.match(a.recommendations.find(r => r.id === 'rec_img_alt')!.evidence!, /order: 3/);
+  assert.ok(a.limitations.some(line => line.includes('Only one comparable response')));
+});
